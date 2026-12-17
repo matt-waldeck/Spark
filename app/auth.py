@@ -49,3 +49,9 @@ def csrf_token(request) -> str:
         token = secrets.token_urlsafe(32)
         request.session["csrf"] = token
     return token
+
+
+def fingerprint(password_hash: str) -> str:
+    """Stored in the session cookie. Changing the password changes this, which signs out every other session."""
+    import hashlib
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:24]

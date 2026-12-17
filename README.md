@@ -36,7 +36,7 @@ python -m app.startup && uvicorn app.main:app --reload
 
 ## Access
 
-- First visit shows a setup screen to create the single Spark account.
+- First visit shows a setup screen to create the single Spark account (stored, hashed, in the database settings table).
 - Everything that changes data (and Settings) requires sign-in.
 - Optional **guest view**: in Settings, mark individual libraries "visible" to let signed-out visitors browse them read-only. Off by default; private libraries return 404 to guests.
 - Serving over HTTPS? Set `SPARK_COOKIE_SECURE=1` in `.env`.

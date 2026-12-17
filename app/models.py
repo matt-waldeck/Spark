@@ -5,14 +5,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
 
-class User(Base):
-    """The Spark account. Single-user for now, but kept as a table so more accounts are additive later."""
-    __tablename__ = "users"
+class Setting(Base):
+    """Simple key/value store for instance settings (account credentials, preferences...).
+    Lives in the database so a backup/restore carries it along."""
+    __tablename__ = "settings"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String(80), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
 
 
 class Library(Base):
