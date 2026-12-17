@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Settings · Spark{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+<h2>Libraries</h2>
+<form class="card" method="post" action="/settings/libraries">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input name="name" placeholder="New library name" required maxlength="120">
+  <select name="game" required>
+    {% for g in games.values() %}<option value="{{ g.key }}">{{ g.label }}</option>{% endfor %}
+  </select>
+  <button>Create library</button>
+</form>
+
+{% for lib, count in library_rows %}
+<div class="card libraryrow">
+  <form method="post" action="/settings/libraries/{{ lib.id }}/rename" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="name" value="{{ lib.name }}" required maxlength="120">
+    <button class="secondary">Rename</button>
+  </form>
+  <span class="muted">{{ games[lib.game].label }} · {{ count }} cards</span>
+  <form method="post" action="/settings/libraries/{{ lib.id }}/guest" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="secondary {% if lib.guest_visible %}on{% endif %}"
+            title="When on, signed-out visitors can view (not edit) this library">
+      Guests: {{ 'visible' if lib.guest_visible else 'hidden' }}
+    </button>
+  </form>
+  <form method="post" action="/settings/libraries/{{ lib.id }}/delete" class="inline"
+        onsubmit="return confirm('Delete “{{ lib.name }}” and all its entries? This cannot be undone.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="danger">Delete</button>
+  </form>
+</div>
+{% else %}
+<p class="muted">No libraries yet.</p>
+{% endfor %}
+
+<h2>Account</h2>
+<form class="card stack" method="post" action="/settings/password">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <strong>Change password ({{ user.username }})</strong>
+  <input name="current" type="password" placeholder="Current password" required autocomplete="current-password">
+  <input name="new" type="password" placeholder="New password ({{ min_password }}+ characters)" required autocomplete="new-password">
+  <input name="confirm" type="password" placeholder="Confirm new password" required autocomplete="new-password">
+  <button class="secondary">Update password</button>
+</form>
+
+<h2>Backup &amp; restore</h2>
+<div class="card"><p class="muted">Download and upload buttons arrive with the backup milestone.</p></div>
+{% endblock %}

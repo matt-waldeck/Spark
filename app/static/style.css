@@ -13,3 +13,25 @@ input, select, button { font:inherit; padding:.5rem .7rem; border-radius:6px; bo
 input { flex:1; min-width:180px; }
 button { background:var(--accent); color:#111; border:0; font-weight:600; cursor:pointer; }
 button.danger { background:transparent; color:var(--danger); border:1px solid var(--danger); }
+.spacer { flex: 1; }
+.switcher select { min-width: 220px; }
+.navlink { color: var(--text); text-decoration: none; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.stat .num { font-size: 2rem; font-weight: 700; color: var(--accent); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.row { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-bottom: 1px solid #262a35; }
+.row a { color: var(--text); }
+.small { font-size: .9rem; font-weight: 400; }
+.btn { display: inline-block; background: var(--accent); color: #111; padding: .5rem .9rem; border-radius: 6px; text-decoration: none; font-weight: 600; }
+.libraryrow { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.libraryrow .muted { flex: 1; }
+form.inline { display: flex; gap: .5rem; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid #2f3442; }
+h1 { margin-top: 0; }
+.authbox { max-width: 380px; margin: 3rem auto; }
+form.stack { flex-direction: column; align-items: stretch; }
+form.stack input { min-width: 0; }
+.error { border-color: var(--danger); color: var(--danger); }
+.flash { border-color: var(--accent); }
+.badge { background: #262a35; color: var(--muted); padding: .15rem .55rem; border-radius: 999px; font-size: .8rem; }
+button.secondary.on { border-color: var(--accent); color: var(--accent); }

@@ -8,6 +8,7 @@ services:
     environment:
       SPARK_DATA_DIR: /data
       SPARK_CACHE_DIR: /cache
+      SPARK_COOKIE_SECURE: ${SPARK_COOKIE_SECURE:-0}   # set to 1 when served over HTTPS
       TYPESENSE_HOST: typesense
       TYPESENSE_PORT: "8108"
       TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in .env}

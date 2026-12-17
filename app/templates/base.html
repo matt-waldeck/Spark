@@ -11,8 +11,36 @@
 <body>
   <header class="top">
     <a class="brand" href="/">⚡ Spark</a>
+
+    {% if user or nav_libraries %}
+    <nav class="switcher">
+      <select aria-label="Switch dashboard" onchange="location.href = this.value">
+        <option value="/" {% if not current_library %}selected{% endif %}>All libraries</option>
+        {% for l in nav_libraries %}
+        <option value="/library/{{ l.id }}" {% if current_library and current_library.id == l.id %}selected{% endif %}>
+          {{ l.name }} · {{ games[l.game].label }}
+        </option>
+        {% endfor %}
+      </select>
+    </nav>
+    {% endif %}
+
+    <span class="spacer"></span>
+    {% if user %}
+      <a class="navlink" href="/settings">⚙ Settings</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="secondary">Sign out</button>
+      </form>
+    {% elif nav_libraries %}
+      <span class="badge">Guest view</span>
+      <a class="navlink" href="/login">Sign in</a>
+    {% endif %}
     <span class="ver">v{{ version }}</span>
   </header>
-  <main>{% block content %}{% endblock %}</main>
+  <main>
+    {% if flash %}<div class="card flash">{{ flash }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
 </body>
 </html>

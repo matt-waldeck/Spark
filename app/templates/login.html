@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Spark{% endblock %}
+{% block content %}
+<div class="authbox">
+  <h1>Sign in</h1>
+  {% if error %}<div class="card error">{{ error }}</div>{% endif %}
+  <form class="card stack" method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="username" placeholder="Username" required maxlength="80" autocomplete="username" autofocus>
+    <input name="password" type="password" placeholder="Password" required autocomplete="current-password">
+    <button>Sign in</button>
+  </form>
+</div>
+{% endblock %}

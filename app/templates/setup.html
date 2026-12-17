@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Set up Spark{% endblock %}
+{% block content %}
+<div class="authbox">
+  <h1>Welcome to Spark</h1>
+  <p class="muted">Create your account. This is the only account, and it's needed to change anything.</p>
+  {% if error %}<div class="card error">{{ error }}</div>{% endif %}
+  <form class="card stack" method="post" action="/setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="username" placeholder="Username" value="{{ username or '' }}" required maxlength="80" autocomplete="username" autofocus>
+    <input name="password" type="password" placeholder="Password (8+ characters)" required autocomplete="new-password">
+    <input name="confirm" type="password" placeholder="Confirm password" required autocomplete="new-password">
+    <button>Create account</button>
+  </form>
+</div>
+{% endblock %}

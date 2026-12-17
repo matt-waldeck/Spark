@@ -1,8 +1,18 @@
 from datetime import datetime, date
-from sqlalchemy import ForeignKey, String, Text, Integer, DateTime, Date, UniqueConstraint, JSON
+from sqlalchemy import Boolean, ForeignKey, String, Text, Integer, DateTime, Date, UniqueConstraint, JSON, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
+
+
+class User(Base):
+    """The Spark account. Single-user for now, but kept as a table so more accounts are additive later."""
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(80), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Library(Base):
@@ -14,6 +24,8 @@ class Library(Base):
     game: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     dashboard_layout: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # View-only visibility for signed-out guests. Off by default.
+    guest_visible: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
 
     entries: Mapped[list["Entry"]] = relationship(back_populates="library", cascade="all, delete-orphan")
 
