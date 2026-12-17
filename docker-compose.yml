@@ -1,0 +1,26 @@
+services:
+  spark:
+    build: .
+    container_name: spark
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SPARK_DATA_DIR: /data
+      SPARK_CACHE_DIR: /cache
+      TYPESENSE_HOST: typesense
+      TYPESENSE_PORT: "8108"
+      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in .env}
+    volumes:
+      - ./data/spark:/data      # database, settings, backups  (BACK THIS UP)
+      - ./data/cache:/cache     # card image cache             (re-downloadable)
+    depends_on:
+      - typesense
+
+  typesense:
+    image: typesense/typesense:27.1
+    container_name: spark-typesense
+    restart: unless-stopped
+    command: "--data-dir /data --api-key=${TYPESENSE_API_KEY} --enable-cors"
+    volumes:
+      - ./data/typesense:/data  # rebuildable index; never needs backing up

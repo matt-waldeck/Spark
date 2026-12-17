@@ -1,0 +1,15 @@
+:root { --bg:#0f1115; --panel:#181b22; --text:#e8eaf0; --muted:#8b93a7; --accent:#ffb020; --danger:#e5484d; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+.top { display:flex; align-items:baseline; gap:.75rem; padding:.9rem 1.5rem; background:var(--panel); border-bottom:1px solid #262a35; }
+.brand { color:var(--accent); font-weight:700; font-size:1.2rem; text-decoration:none; }
+.ver, .muted { color:var(--muted); }
+main { max-width:1100px; margin:0 auto; padding:1.5rem; }
+.card { background:var(--panel); border:1px solid #262a35; border-radius:10px; padding:1rem; margin-bottom:1rem; }
+form.card { display:flex; gap:.5rem; flex-wrap:wrap; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:1rem; }
+.grid .card { margin:0; }
+input, select, button { font:inherit; padding:.5rem .7rem; border-radius:6px; border:1px solid #2f3442; background:#10131a; color:var(--text); }
+input { flex:1; min-width:180px; }
+button { background:var(--accent); color:#111; border:0; font-weight:600; cursor:pointer; }
+button.danger { background:transparent; color:var(--danger); border:1px solid var(--danger); }

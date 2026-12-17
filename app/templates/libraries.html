@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Libraries</h1>
+
+<form class="card" method="post" action="/libraries">
+  <input name="name" placeholder="Library name" required maxlength="120">
+  <select name="game" required>
+    {% for g in games %}<option value="{{ g.key }}">{{ g.label }}</option>{% endfor %}
+  </select>
+  <button>Create library</button>
+</form>
+
+<div class="grid">
+  {% for lib, total in libraries %}
+  <div class="card">
+    <h2>{{ lib.name }}</h2>
+    <p class="muted">{{ games_by_key[lib.game].label }} · {{ total }} cards</p>
+    <form method="post" action="/libraries/{{ lib.id }}/delete"
+          onsubmit="return confirm('Delete this library and all its entries?')">
+      <button class="danger">Delete</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="muted">No libraries yet. Create one above to get started.</p>
+  {% endfor %}
+</div>
+{% endblock %}
