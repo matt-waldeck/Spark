@@ -7,6 +7,7 @@ POKEMON = GameModule(
     search_fields=(
         F("name", optional=False),
         F("number"),
+        F("series", facet=True),
         F("set_id", facet=True),
         F("set_name", facet=True),
         F("rarity", facet=True),

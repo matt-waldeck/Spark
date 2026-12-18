@@ -12,13 +12,21 @@
   <input type="hidden" name="game" value="{{ game.key }}">
   <input name="q" placeholder="Search by name, number or set…" autocomplete="off" autofocus
          hx-get="/catalog/results" hx-trigger="input changed delay:120ms, search" hx-target="#results" hx-include="#f">
-  {% for field, label in [("supertype", "Category"), ("types", "Type"), ("rarity", "Rarity"), ("set_name", "Set")] %}
+  {% for field, label in [("series", "Series"), ("supertype", "Category"), ("types", "Type"), ("rarity", "Rarity"), ("set_name", "Set")] %}
   <select name="{{ field }}" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
     <option value="">{{ label }}: any</option>
     {% for v in facets.get(field, []) %}<option>{{ v }}</option>{% endfor %}
   </select>
   {% endfor %}
 </form>
+{% if sync_state.running %}
+<div class="card">{% with state=sync_state, game_key=game.key %}{% include "_sync_progress.html" %}{% endwith %}</div>
+{% endif %}
+{% if details_count < catalog_count %}
+<p class="muted small">Type, rarity and HP filters only cover cards whose full details have been downloaded
+  ({{ details_count }} of {{ catalog_count }}). Details are fetched automatically when you add a card to a library;
+  you can also download them all from <a href="/settings">Settings</a>.</p>
+{% endif %}
 <div id="results" hx-get="/catalog/results" hx-trigger="load" hx-include="#f"></div>
 {% endif %}
 {% endblock %}

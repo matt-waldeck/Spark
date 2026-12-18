@@ -6,15 +6,16 @@ each tied to a game (starting with Pokémon TCG), with fast Typesense-powered se
 ## Run
 
 ```bash
-cp .env.example .env        # set TYPESENSE_API_KEY
-docker compose up -d --build
+./start.sh                  # creates .env with a random Typesense key on first run, then starts everything
 # http://localhost:8080
 ```
+
+Prefer running Compose yourself? Put `TYPESENSE_API_KEY=<output of openssl rand -hex 32>` in `.env`, then `docker compose up -d --build`.
 
 ## Update (data is never touched)
 
 ```bash
-git pull && docker compose up -d --build
+git pull && ./start.sh
 ```
 On start, Spark snapshots the database to `data/spark/backups/` if a migration is pending, then migrates.
 
@@ -59,3 +60,28 @@ Card images are downloaded on first view into `data/cache/` and served locally f
 pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
+
+### First-library setup
+
+Creating the **first library of a game** sets up that game's catalog automatically (once): the quick index runs at full speed,
+then full card details download slowly in the background (2 requests/second against the public TCGdex API, 10 against your own
+server; adjustable in Settings). Progress shows on Settings and the Catalog page, you can **Stop** and **Resume** any time, and
+it continues by itself after a restart. Other games are not touched until you create a library for them.
+
+### Catalog sync modes
+
+| Button | What it does | Cost |
+|--------|--------------|------|
+| **Update catalog** (default) | One request per set: every card's id, number, name, set and image. Searchable and browsable immediately. | ~a couple hundred requests |
+| **Download all card details** | Full details (type, rarity, HP, attacks…) for cards that lack them. Resumable. | one request per card |
+| **Re-download everything** | Refreshes details for every card. | one request per card |
+
+Full details for a single card are fetched on demand when it is added to a library, so everything you own always has types and rarity for the dashboard.
+Catalog filters for type/rarity/HP only cover cards whose details have been downloaded.
+
+## Troubleshooting
+
+**"Search index unavailable: RequestUnauthorized"** — Spark and Typesense disagree about `TYPESENSE_API_KEY`.
+Run `docker compose config | grep -i api` to see the value each service will receive; they must match.
+Use a key made of letters and digits only (`openssl rand -hex 32`); a `$` in `.env` is interpreted by Compose.
+After fixing `.env`, run `docker compose up -d` (it recreates the containers). The search index rebuilds itself.

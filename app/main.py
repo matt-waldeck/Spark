@@ -13,6 +13,7 @@ from . import __version__, auth, search, settings_store
 from .config import COOKIE_SECURE, SECRET_KEY
 from .db import get_db
 from .games import GAMES, get_game
+from .catalog import sync
 from .models import Entry, Library
 from .routes_catalog import router as catalog_router, settings_context
 from .web import (BASE, MIN_PASSWORD, Account, Redirect, current_user, has_account, log_in, render,
@@ -42,6 +43,10 @@ async def lifespan(_app: FastAPI):
                 await asyncio.to_thread(search.reindex_if_needed, key)
             except Exception as e:  # noqa: BLE001 - never block startup on Typesense
                 print(f"[spark] search index check skipped for {key}: {type(e).__name__}: {e}")
+        try:
+            await sync.resume_background()              # finish any unfinished background download
+        except Exception as e:  # noqa: BLE001
+            print(f"[spark] could not resume background catalog download: {type(e).__name__}: {e}")
     task = asyncio.create_task(_check_indexes())
     yield
     task.cancel()
@@ -190,14 +195,23 @@ def settings(request: Request, user: Account = Depends(require_user), db: Sessio
 
 
 @app.post("/settings/libraries")
-def create_library(name: str = Form(...), game: str = Form(...),
-                   user: Account = Depends(require_user), db: Session = Depends(get_db)):
+async def create_library(request: Request, name: str = Form(...), game: str = Form(...),
+                         user: Account = Depends(require_user), db: Session = Depends(get_db)):
     name = name.strip()
     if not name or game not in GAMES:
         raise HTTPException(400, "A name and a supported game are required")
+    first_of_game = (db.scalar(select(func.count(Library.id)).where(Library.game == game)) or 0) == 0
     layout = list(get_game(game).default_widgets)
     db.add(Library(name=name, game=game, dashboard_layout={"widgets": layout}))  # guest_visible defaults to off
     db.commit()
+    # The first library of a game kicks off that game's catalog setup (once): fast index, then a slow
+    # background download of full card details. Other games are untouched until they get a library.
+    key = f"catalog.{game}.bootstrapped"
+    if first_of_game and get_game(game).catalog_provider and settings_store.get(db, key) is None:
+        settings_store.set_many(db, **{key: "1", sync.BACKGROUND_KEY.format(game=game): "1"})
+        if sync.start_sync(game, "auto"):
+            request.session["flash"] = (f"Setting up the {get_game(game).label} catalog in the background. "
+                                        "You can keep using Spark while it downloads.")
     return RedirectResponse("/settings", status_code=303)
 
 

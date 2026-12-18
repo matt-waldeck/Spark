@@ -1,11 +1,13 @@
 """Typesense integration. Typesense is a disposable index: the SQLite catalog is the source of truth,
 and the index is rebuilt from it whenever it is missing or out of date (e.g. after a restore)."""
+import hashlib
 import json
 import time
 
 import typesense
 from sqlalchemy import func, select
 
+from . import settings_store
 from .config import TYPESENSE
 from .db import SessionLocal
 from .games import GAMES
@@ -34,6 +36,10 @@ def schema_for(game: str) -> dict:
         "fields": [{"name": f.name, "type": f.type, "facet": f.facet, "optional": f.optional}
                    for f in GAMES[game].search_fields],
     }
+
+
+def schema_fingerprint(game: str) -> str:
+    return hashlib.sha256(json.dumps(schema_for(game), sort_keys=True).encode()).hexdigest()[:16]
 
 
 def doc_for(game: str, card: CatalogCard) -> dict:
@@ -107,6 +113,7 @@ def reindex_all(game: str, progress=None) -> int:
             done += len(batch)
             if progress:
                 progress(done, total)
+        settings_store.set_many(db, **{f"search.{game}.schema": schema_fingerprint(game)})
     _facet_cache.pop(game, None)
     return done
 
@@ -119,10 +126,11 @@ def num_documents(game: str) -> int | None:
 
 
 def reindex_if_needed(game: str) -> None:
-    """Startup/restore safety net: rebuild when the index doesn't match the database."""
+    """Startup/restore safety net: rebuild when the index is missing, out of date, or built from an old schema."""
     with SessionLocal() as db:
         count = db.scalar(select(func.count(CatalogCard.id)).where(CatalogCard.game == game)) or 0
-    if count and num_documents(game) != count:
+        stored_schema = settings_store.get(db, f"search.{game}.schema")
+    if count and (num_documents(game) != count or stored_schema != schema_fingerprint(game)):
         print(f"[spark] rebuilding {game} search index ({count} cards)")
         reindex_all(game)
 
@@ -131,6 +139,9 @@ def health() -> tuple[bool, str]:
     try:
         client(2).collections.retrieve()
         return True, "Connected"
+    except typesense.exceptions.RequestUnauthorized:
+        return False, ("Typesense rejected the API key. TYPESENSE_API_KEY must be identical for the spark and "
+                       "typesense services (avoid $ characters; try `openssl rand -hex 32`)")
     except Exception as e:  # noqa: BLE001 - surfaced to the settings page
         return False, f"{type(e).__name__}: {e}"[:200]
 
@@ -188,7 +199,7 @@ def facet_values(db, game: str) -> dict[str, list[str]]:
     cached = _facet_cache.get(game)
     if cached and time.time() - cached[0] < 60:
         return cached[1]
-    fields = [f.name for f in GAMES[game].search_fields if f.facet and f.name in ("supertype", "types", "rarity", "set_name")]
+    fields = [f.name for f in GAMES[game].search_fields if f.facet and f.name in ("series", "supertype", "types", "rarity", "set_name")]
     out: dict[str, list[str]] = {}
     try:
         res = client().collections[collection_name(game)].documents.search({

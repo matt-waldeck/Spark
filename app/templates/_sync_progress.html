@@ -1,11 +1,14 @@
 <div id="sync-{{ game_key }}" class="syncbox"
      {% if state.running %}hx-get="/settings/catalog/{{ game_key }}/progress" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
   {% if state.running %}
-    <strong>{{ 'Rebuilding index' if state.mode == 'reindex' else 'Syncing' }}…</strong>
+    <strong>{{ {'reindex': 'Rebuilding index', 'auto': 'Setting up catalog', 'index': 'Updating catalog index', 'details': 'Downloading card details', 'refresh': 'Re-downloading card details'}[state.mode] }}…</strong>
     <span class="muted">{{ state.phase }}</span>
     {% if state.mode != 'reindex' %}
       <progress max="100" value="{{ state.percent }}"></progress>
-      <span class="muted small">set {{ state.sets_done }}/{{ state.sets_total }} · {{ state.cards_added }} cards added{% if state.failed %} · {{ state.failed }} failed{% endif %}</span>
+      <span class="muted small">{{ state.done }}/{{ state.total }} {{ state.unit }} · {{ state.cards_added }} cards {{ 'added' if state.unit == 'sets' else 'updated' }}{% if state.failed %} · {{ state.failed }} failed{% endif %}{% if state.eta_text %} · {{ state.eta_text }} remaining{% endif %}</span>
+      <form method="post" action="/settings/catalog/{{ game_key }}/stop" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Stop</button>
+      </form>
     {% endif %}
   {% elif state.error %}
     <span class="error-text">Failed: {{ state.error }}</span>

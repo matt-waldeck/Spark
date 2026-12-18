@@ -42,7 +42,9 @@ class CatalogCard(Base):
     set_name: Mapped[str | None] = mapped_column(String(120))
     number: Mapped[str | None] = mapped_column(String(20))
     rarity: Mapped[str | None] = mapped_column(String(60))
-    data: Mapped[dict] = mapped_column(JSON, default=dict)  # raw source JSON + game-specific fields
+    data: Mapped[dict] = mapped_column(JSON, default=dict)  # normalized game-specific fields
+    # False = lightweight index row (name, number, set, image). True = full card details downloaded.
+    details_loaded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), index=True)
 
 
 class Entry(Base):

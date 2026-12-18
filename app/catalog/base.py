@@ -15,7 +15,7 @@ class SetRef:
 # A provider implements (duck-typed):
 #   async ping() -> str                      human-readable "connected" message, or raises ProviderError
 #   async list_sets() -> list[SetRef]
-#   async list_set_card_ids(set_id) -> list[str]
-#   async get_card(card_id) -> dict          a normalized row (see tcgdex.normalize)
+#   async get_set_cards(set_id) -> list[dict]   lightweight rows (details_loaded=False), one request per set
+#   async get_card(card_id) -> dict          full row (details_loaded=True), one request per card
 #   async aclose()
 #   @staticmethod image_url(data, size) -> str | None     size is "low" or "high"

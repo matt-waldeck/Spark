@@ -11,7 +11,7 @@ services:
       SPARK_COOKIE_SECURE: ${SPARK_COOKIE_SECURE:-0}   # set to 1 when served over HTTPS
       TYPESENSE_HOST: typesense
       TYPESENSE_PORT: "8108"
-      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in .env}
+      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in .env (run ./start.sh to create one)}
     volumes:
       - ./data/spark:/data      # database, settings, backups  (BACK THIS UP)
       - ./data/cache:/cache     # card image cache             (re-downloadable)
@@ -22,7 +22,8 @@ services:
     image: typesense/typesense:27.1
     container_name: spark-typesense
     restart: unless-stopped
-    command: "--data-dir /data --api-key=${TYPESENSE_API_KEY} --enable-cors"
+    # Exec-form command: no shell splitting. CORS is intentionally NOT enabled; only Spark talks to Typesense.
+    command: ["--data-dir=/data", "--api-key=${TYPESENSE_API_KEY}"]
     volumes:
       - ./data/typesense:/data  # rebuildable index; never needs backing up
 

@@ -45,7 +45,8 @@
 {% for c in catalogs %}
 <div class="card stack">
   <strong>{{ c.game.label }}</strong>
-  <span class="muted">{{ c.count }} cards in catalog · source: {{ c.provider }} · last sync: {{ c.last_sync or 'never' }}</span>
+  <span class="muted">{{ c.count }} cards in catalog ({{ c.detailed }} with full details) · source: {{ c.provider }} · last sync: {{ c.last_sync or 'never' }}</span>
+  <span class="muted small">Creating the first library of a game sets its catalog up automatically: a quick index first, then full details (type, rarity, HP, attacks) downloaded slowly in the background. A card's details are also fetched immediately when you add it to a library.</span>
 
   <form method="post" action="/settings/catalog/{{ c.game.key }}/config" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -54,14 +55,19 @@
     <div class="inline">
       <input name="language" value="{{ c.cfg.language if c.cfg.language != 'en' else '' }}" placeholder="Language (default: en)">
       <input name="concurrency" value="{{ c.cfg.concurrency_override }}" placeholder="Parallel requests (default: {{ c.cfg.concurrency }})">
+      <input name="background_rate" value="{{ c.cfg.background_rate_override }}" placeholder="Background speed, requests/sec (default: {{ c.cfg.default_background_rate }})">
     </div>
     <button class="secondary">Save source</button>
   </form>
 
   <div class="inline wrap">
     <form method="post" action="/settings/catalog/{{ c.game.key }}/test"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Test connection</button></form>
-    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>{{ 'Sync new cards' if c.count else 'Sync catalog' }}</button></form>
-    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync" onsubmit="return confirm('Re-download every card? This can take a while.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="full" value="1"><button class="secondary">Full refresh</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="index"><button>{{ 'Update catalog' if c.count else 'Sync catalog' }}</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync" onsubmit="return confirm('Download full details for every card that is missing them? For a large catalog this is thousands of requests and can take a while.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="details"><button class="secondary">Download all card details</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync" onsubmit="return confirm('Re-download details for EVERY card, even those you already have?')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="refresh"><button class="secondary">Re-download everything</button></form>
+    {% if not c.state.running and c.count > c.detailed %}
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/resume"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Resume background download</button></form>
+    {% endif %}
     <form method="post" action="/settings/catalog/{{ c.game.key }}/reindex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Rebuild search index</button></form>
   </div>
   {% with state=c.state, game_key=c.game.key %}{% include "_sync_progress.html" %}{% endwith %}

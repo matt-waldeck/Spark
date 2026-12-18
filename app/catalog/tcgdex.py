@@ -30,8 +30,37 @@ def default_concurrency(base_url: str) -> int:
     return 4 if urlparse(base_url).hostname == PUBLIC_HOST else 16
 
 
+def default_background_rate(base_url: str) -> float:
+    """Requests/second for the slow background details download. Gentle on the public API."""
+    return 2.0 if urlparse(base_url).hostname == PUBLIC_HOST else 10.0
+
+
+def normalize_brief(set_raw: dict, card: dict) -> dict:
+    """A card as listed inside a set payload (id, number, name, image) -> lightweight index row."""
+    cc = set_raw.get("cardCount") or {}
+    data = {
+        "image": card.get("image"),
+        "set_logo": set_raw.get("logo"),
+        "set_symbol": set_raw.get("symbol"),
+        "set_total_official": cc.get("official"),
+        "set_total": cc.get("total"),
+        "series": (set_raw.get("serie") or {}).get("name"),
+        "set_release_date": set_raw.get("releaseDate"),
+    }
+    return {
+        "source_id": card["id"],
+        "name": card.get("name") or card["id"],
+        "set_id": set_raw.get("id"),
+        "set_name": set_raw.get("name"),
+        "number": card.get("localId"),
+        "rarity": None,
+        "data": {k: v for k, v in data.items() if v is not None},
+        "details_loaded": False,
+    }
+
+
 def normalize(raw: dict) -> dict:
-    """TCGdex card JSON -> Spark catalog row. Pricing is intentionally not stored yet."""
+    """Full TCGdex card JSON -> Spark catalog row. Pricing is intentionally not stored yet."""
     s = raw.get("set") or {}
     legal = raw.get("legal") or {}
     subtypes = [x for x in (raw.get("stage"), raw.get("suffix"), raw.get("trainerType"), raw.get("energyType")) if x]
@@ -69,6 +98,7 @@ def normalize(raw: dict) -> dict:
         "number": raw.get("localId"),
         "rarity": raw.get("rarity"),
         "data": data,
+        "details_loaded": True,
     }
 
 
@@ -130,9 +160,10 @@ class TCGdexProvider:
         return [SetRef(id=s["id"], name=s.get("name") or s["id"], card_count=(s.get("cardCount") or {}).get("total"))
                 for s in data]
 
-    async def list_set_card_ids(self, set_id: str) -> list[str]:
+    async def get_set_cards(self, set_id: str) -> list[dict]:
+        """One request per set: every card's id, number, name and image (lightweight index rows)."""
         data = await self._get_json(f"sets/{set_id}")
-        return [c["id"] for c in (data.get("cards") or [])]
+        return [normalize_brief(data, c) for c in (data.get("cards") or [])]
 
     async def get_card(self, card_id: str) -> dict:
         return normalize(await self._get_json(f"cards/{card_id}"))
