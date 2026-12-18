@@ -35,3 +35,13 @@ form.stack input { min-width: 0; }
 .flash { border-color: var(--accent); }
 .badge { background: #262a35; color: var(--muted); padding: .15rem .55rem; border-radius: 999px; font-size: .8rem; }
 button.secondary.on { border-color: var(--accent); color: var(--accent); }
+.filters { display: flex; gap: .5rem; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+.filters select { max-width: 200px; }
+.cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1rem; }
+.tile { background: var(--panel); border: 1px solid #262a35; border-radius: 10px; padding: .6rem; }
+.tile img { width: 100%; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 6px; background: #10131a; display: block; }
+.tname { font-weight: 600; margin-top: .4rem; }
+.sentinel { grid-column: 1 / -1; height: 1px; }
+.inline.wrap { flex-wrap: wrap; }
+.error-text { color: var(--danger); }
+.syncbox progress { width: 100%; display: block; margin: .4rem 0; }

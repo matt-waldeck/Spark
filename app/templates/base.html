@@ -27,6 +27,7 @@
 
     <span class="spacer"></span>
     {% if user %}
+      <a class="navlink" href="/catalog">Catalog</a>
       <a class="navlink" href="/settings">⚙ Settings</a>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

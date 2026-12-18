@@ -38,6 +38,44 @@
 <p class="muted">No libraries yet.</p>
 {% endfor %}
 
+<h2>Catalog</h2>
+{% if not search_ok %}
+<div class="card error">Search index unavailable: {{ search_msg }}. Browsing falls back to basic search until Typesense is reachable.</div>
+{% endif %}
+{% for c in catalogs %}
+<div class="card stack">
+  <strong>{{ c.game.label }}</strong>
+  <span class="muted">{{ c.count }} cards in catalog · source: {{ c.provider }} · last sync: {{ c.last_sync or 'never' }}</span>
+
+  <form method="post" action="/settings/catalog/{{ c.game.key }}/config" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="muted small">Catalog source URL. Leave blank for the public API ({{ c.cfg.default_base_url }}), or enter your own server, e.g. http://tcgdex:3000</label>
+    <input name="base_url" value="{{ c.cfg.base_url_override }}" placeholder="{{ c.cfg.default_base_url }}">
+    <div class="inline">
+      <input name="language" value="{{ c.cfg.language if c.cfg.language != 'en' else '' }}" placeholder="Language (default: en)">
+      <input name="concurrency" value="{{ c.cfg.concurrency_override }}" placeholder="Parallel requests (default: {{ c.cfg.concurrency }})">
+    </div>
+    <button class="secondary">Save source</button>
+  </form>
+
+  <div class="inline wrap">
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/test"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Test connection</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>{{ 'Sync new cards' if c.count else 'Sync catalog' }}</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/sync" onsubmit="return confirm('Re-download every card? This can take a while.')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="full" value="1"><button class="secondary">Full refresh</button></form>
+    <form method="post" action="/settings/catalog/{{ c.game.key }}/reindex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Rebuild search index</button></form>
+  </div>
+  {% with state=c.state, game_key=c.game.key %}{% include "_sync_progress.html" %}{% endwith %}
+</div>
+{% endfor %}
+
+<h2>Image cache</h2>
+<div class="card libraryrow">
+  <span class="muted">{{ cache_files }} images · {{ cache_bytes|filesize }}. Downloaded on first view; safe to clear.</span>
+  <form method="post" action="/settings/cache/clear" class="inline" onsubmit="return confirm('Clear the image cache?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger">Clear cache</button>
+  </form>
+</div>
+
 <h2>Account</h2>
 <form class="card stack" method="post" action="/settings/password">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -25,3 +25,9 @@ services:
     command: "--data-dir /data --api-key=${TYPESENSE_API_KEY} --enable-cors"
     volumes:
       - ./data/typesense:/data  # rebuildable index; never needs backing up
+
+  # Optional: host your own TCGdex server instead of using the public API (untested template).
+  # Then set "Catalog source URL" in Settings to http://tcgdex:3000 (any host:port works).
+  # tcgdex:
+  #   image: tcgdex/server:latest
+  #   restart: unless-stopped

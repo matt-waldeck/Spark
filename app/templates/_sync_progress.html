@@ -1,0 +1,21 @@
+<div id="sync-{{ game_key }}" class="syncbox"
+     {% if state.running %}hx-get="/settings/catalog/{{ game_key }}/progress" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if state.running %}
+    <strong>{{ 'Rebuilding index' if state.mode == 'reindex' else 'Syncing' }}…</strong>
+    <span class="muted">{{ state.phase }}</span>
+    {% if state.mode != 'reindex' %}
+      <progress max="100" value="{{ state.percent }}"></progress>
+      <span class="muted small">set {{ state.sets_done }}/{{ state.sets_total }} · {{ state.cards_added }} cards added{% if state.failed %} · {{ state.failed }} failed{% endif %}</span>
+    {% endif %}
+  {% elif state.error %}
+    <span class="error-text">Failed: {{ state.error }}</span>
+  {% elif state.finished_at %}
+    <span>{{ state.message }}</span>
+  {% endif %}
+  {% if state.warning %}<div class="error-text small">{{ state.warning }}</div>{% endif %}
+  {% if state.errors and not state.running %}
+    <details><summary class="muted small">{{ state.errors|length }} problem(s)</summary>
+      {% for e in state.errors %}<div class="muted small">{{ e }}</div>{% endfor %}
+    </details>
+  {% endif %}
+</div>

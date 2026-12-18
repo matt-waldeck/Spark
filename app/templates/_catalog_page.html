@@ -1,0 +1,11 @@
+{% for h in res.hits %}
+<div class="tile">
+  <img loading="lazy" src="/img/{{ game_key }}/low/{{ h.id }}" alt="{{ h.name }}" onerror="this.style.visibility='hidden'">
+  <div class="tname">{{ h.name }}</div>
+  <div class="muted small">{{ h.set_name }}{% if h.number %} · #{{ h.number }}{% endif %}</div>
+  {% if h.rarity %}<div class="muted small">{{ h.rarity }}</div>{% endif %}
+</div>
+{% else %}
+  {% if page == 1 %}<p class="muted">No cards found.</p>{% endif %}
+{% endfor %}
+{% if next_url %}<div class="sentinel" hx-get="{{ next_url }}" hx-trigger="revealed" hx-swap="outerHTML"></div>{% endif %}

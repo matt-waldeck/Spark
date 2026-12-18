@@ -1,33 +1,22 @@
+import asyncio
 import secrets
-from dataclasses import dataclass
-from pathlib import Path
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, auth, settings_store
-from .config import CACHE_DIR, COOKIE_SECURE, SECRET_KEY
+from . import __version__, auth, search, settings_store
+from .config import COOKIE_SECURE, SECRET_KEY
 from .db import get_db
 from .games import GAMES, get_game
 from .models import Entry, Library
-
-BASE = Path(__file__).parent
-MIN_PASSWORD = 8
-
-
-@dataclass(frozen=True)
-class Account:
-    username: str
-
-
-class Redirect(Exception):
-    def __init__(self, url: str):
-        self.url = url
+from .routes_catalog import router as catalog_router, settings_context
+from .web import (BASE, MIN_PASSWORD, Account, Redirect, current_user, has_account, log_in, render,
+                  require_user)
 
 
 async def gate(request: Request, db: Session = Depends(get_db)):
@@ -45,66 +34,31 @@ async def gate(request: Request, db: Session = Depends(get_db)):
             raise HTTPException(403, "Invalid or missing CSRF token")
 
 
-app = FastAPI(title="Spark", version=__version__, dependencies=[Depends(gate)])
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    async def _check_indexes():  # after a restore/upgrade the search index may be missing or stale
+        for key in GAMES:
+            try:
+                await asyncio.to_thread(search.reindex_if_needed, key)
+            except Exception as e:  # noqa: BLE001 - never block startup on Typesense
+                print(f"[spark] search index check skipped for {key}: {type(e).__name__}: {e}")
+    task = asyncio.create_task(_check_indexes())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Spark", version=__version__, dependencies=[Depends(gate)], lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware, secret_key=SECRET_KEY, session_cookie="spark_session",
     same_site="lax", https_only=COOKIE_SECURE, max_age=60 * 60 * 24 * 30,
 )
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
-app.mount("/cache", StaticFiles(directory=CACHE_DIR), name="cache")  # cached card images (public catalog art)
-templates = Jinja2Templates(directory=BASE / "templates")
+app.include_router(catalog_router)
 
 
 @app.exception_handler(Redirect)
 async def _redirect(_: Request, exc: Redirect):
     return RedirectResponse(exc.url, status_code=303)
-
-
-# ---------- helpers ----------
-def has_account(db: Session) -> bool:
-    return settings_store.get(db, "account_password_hash") is not None
-
-
-def current_user(request: Request, db: Session) -> Account | None:
-    """The signed-in account, or None. Sessions carry a fingerprint of the password hash,
-    so changing the password invalidates every other session."""
-    stored = settings_store.get(db, "account_password_hash")
-    if stored and request.session.get("pw") == auth.fingerprint(stored):
-        return Account(username=settings_store.get(db, "account_username", "admin"))
-    return None
-
-
-def require_user(request: Request, db: Session = Depends(get_db)) -> Account:
-    user = current_user(request, db)
-    if not user:
-        raise Redirect("/login")
-    return user
-
-
-def visible_libraries(db: Session, user: Account | None) -> list[Library]:
-    q = select(Library).order_by(Library.name)
-    if not user:
-        q = q.where(Library.guest_visible.is_(True))
-    return list(db.scalars(q).all())
-
-
-def render(request: Request, name: str, db: Session, user: Account | None, status_code: int = 200, **ctx):
-    base = {
-        "user": user,
-        "nav_libraries": visible_libraries(db, user),
-        "games": GAMES,
-        "version": __version__,
-        "csrf_token": auth.csrf_token(request),
-        "flash": request.session.pop("flash", None),
-        "current_library": None,
-    }
-    base.update(ctx)
-    return templates.TemplateResponse(request, name, base, status_code=status_code)
-
-
-def _log_in(request: Request, password_hash: str):
-    request.session.clear()  # fresh session (and a fresh CSRF token) on every login
-    request.session["pw"] = auth.fingerprint(password_hash)
 
 
 @app.get("/healthz")
@@ -137,15 +91,14 @@ def setup(request: Request, username: str = Form(...), password: str = Form(...)
         return render(request, "setup.html", db, None, status_code=400, error=error, username=username)
     pw_hash = auth.hash_password(password)
     settings_store.set_many(db, account_username=username, account_password_hash=pw_hash)
-    _log_in(request, pw_hash)
+    log_in(request, pw_hash)
     return RedirectResponse("/", status_code=303)
 
 
 # ---------- login / logout ----------
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, db: Session = Depends(get_db)):
-    user = current_user(request, db)
-    if user:
+    if current_user(request, db):
         raise Redirect("/")
     return render(request, "login.html", db, None)
 
@@ -162,7 +115,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     name_ok = secrets.compare_digest(username.strip().encode(), stored_user.encode())
     if name_ok and auth.verify_password(stored_hash, password):
         auth.clear_failures(ip)
-        _log_in(request, stored_hash)
+        log_in(request, stored_hash)
         return RedirectResponse("/", status_code=303)
     if not name_ok:
         auth.burn_time(password)
@@ -180,6 +133,7 @@ def logout(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def global_dashboard(request: Request, db: Session = Depends(get_db)):
     user = current_user(request, db)
+    from .web import visible_libraries
     libs = visible_libraries(db, user)
     if not user and not libs:
         raise Redirect("/login")
@@ -231,7 +185,8 @@ def settings(request: Request, user: Account = Depends(require_user), db: Sessio
         .group_by(Library.id)
         .order_by(Library.name)
     ).all()
-    return render(request, "settings.html", db, user, library_rows=rows, min_password=MIN_PASSWORD)
+    return render(request, "settings.html", db, user, library_rows=rows, min_password=MIN_PASSWORD,
+                  **settings_context(db))
 
 
 @app.post("/settings/libraries")
@@ -289,6 +244,6 @@ def change_password(request: Request, current: str = Form(...), new: str = Form(
     else:
         new_hash = auth.hash_password(new)
         settings_store.set_many(db, account_password_hash=new_hash)
-        _log_in(request, new_hash)
+        log_in(request, new_hash)
         request.session["flash"] = "Password updated."
     return RedirectResponse("/settings", status_code=303)

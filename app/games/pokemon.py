@@ -1,10 +1,24 @@
-from .base import GameModule
+from .base import GameModule, SearchField as F
 
 POKEMON = GameModule(
     key="pokemon",
     label="Pokémon TCG",
-    search_fields=("name", "set_name", "number", "subtypes"),
-    facet_fields=("types", "supertype", "set_name", "rarity", "subtypes"),
+    catalog_provider="tcgdex",
+    search_fields=(
+        F("name", optional=False),
+        F("number"),
+        F("set_id", facet=True),
+        F("set_name", facet=True),
+        F("rarity", facet=True),
+        F("supertype", facet=True),
+        F("types", "string[]", facet=True),
+        F("subtypes", "string[]", facet=True),
+        F("hp", "int32"),
+        F("illustrator", facet=True),
+        F("regulation_mark", facet=True),
+    ),
+    query_by="name,number,set_name",
+    query_by_weights="4,2,1",
     entry_fields=("graded", "grading_company", "grade"),
     default_widgets=(
         {"id": "total_cards", "type": "stat", "title": "Total cards", "x": 0, "y": 0, "w": 3, "h": 2},

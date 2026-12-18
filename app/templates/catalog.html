@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Catalog · Spark{% endblock %}
+{% block content %}
+<h1>Catalog <span class="muted small">{{ game.label }} · {{ catalog_count }} cards</span></h1>
+
+{% if catalog_count == 0 %}
+<div class="card">
+  <p>The catalog is empty. Sync it from your catalog source in <a href="/settings">Settings</a>.</p>
+</div>
+{% else %}
+<form id="f" class="card filters" onsubmit="return false">
+  <input type="hidden" name="game" value="{{ game.key }}">
+  <input name="q" placeholder="Search by name, number or set…" autocomplete="off" autofocus
+         hx-get="/catalog/results" hx-trigger="input changed delay:120ms, search" hx-target="#results" hx-include="#f">
+  {% for field, label in [("supertype", "Category"), ("types", "Type"), ("rarity", "Rarity"), ("set_name", "Set")] %}
+  <select name="{{ field }}" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
+    <option value="">{{ label }}: any</option>
+    {% for v in facets.get(field, []) %}<option>{{ v }}</option>{% endfor %}
+  </select>
+  {% endfor %}
+</form>
+<div id="results" hx-get="/catalog/results" hx-trigger="load" hx-include="#f"></div>
+{% endif %}
+{% endblock %}
