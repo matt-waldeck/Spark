@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import auth, images, search, settings_store
+from . import auth, backup, images, search, settings_store
 from .catalog import PROVIDERS, ProviderError, build_provider, provider_config, sync
 from .catalog.tcgdex import is_valid_url, normalize_base_url
 from .db import get_db
@@ -82,7 +82,8 @@ def settings_context(db: Session) -> dict:
             "state": sync.get_state(key),
         })
     files, size = images.cache_stats()
-    return {"catalogs": items, "search_ok": ok, "search_msg": msg, "cache_files": files, "cache_bytes": size}
+    return {"catalogs": items, "search_ok": ok, "search_msg": msg, "cache_files": files, "cache_bytes": size,
+            "backups": backup.list_backups()}
 
 
 @router.get("/settings/catalog/{game}/progress", response_class=HTMLResponse)
@@ -147,6 +148,9 @@ def stop_download(request: Request, game: str, user: Account = Depends(require_u
     _game(game)
     settings_store.set_many(db, **{sync.BACKGROUND_KEY.format(game=game): "0"})   # don't auto-resume after a restart
     sync.request_stop(game)
+    if request.headers.get("hx-request"):          # the Stop button lives in the progress box: just refresh that box
+        return templates.TemplateResponse(request, "_sync_progress.html", {
+            "state": sync.get_state(game), "game_key": game, "csrf_token": auth.csrf_token(request)})
     request.session["flash"] = "Stopping the download. Progress is kept; you can resume any time."
     return RedirectResponse("/settings", status_code=303)
 

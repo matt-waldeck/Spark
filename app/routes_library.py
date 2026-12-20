@@ -1,0 +1,261 @@
+import asyncio
+from datetime import date
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from .catalog import provider_config, sync
+from .db import get_db
+from .games import GAMES, GameModule
+from .models import CatalogCard, Entry, Library
+from .web import Account, current_user, render, require_user, templates
+
+router = APIRouter()
+PAGE = 50
+LANG_NAMES = {"en": "English", "fr": "French", "de": "German", "es": "Spanish", "it": "Italian",
+              "pt": "Portuguese", "ja": "Japanese", "ko": "Korean", "zh": "Chinese"}
+LIMITS = {"finish": 40, "language": 30, "location": 120, "notes": 2000}
+
+
+# ---------- helpers ----------
+def _card(db: Session, game: str, source_id: str) -> CatalogCard:
+    card = db.scalar(select(CatalogCard).where(CatalogCard.game == game, CatalogCard.source_id == source_id))
+    if not card:
+        raise HTTPException(404, "Card not found")
+    return card
+
+
+def _lib_for_view(db: Session, request: Request, library_id: int):
+    user = current_user(request, db)
+    lib = db.get(Library, library_id)
+    if not lib or (not user and not lib.guest_visible):
+        raise HTTPException(404, "Library not found")
+    return user, lib
+
+
+def parse_entry(form, game: GameModule):
+    """Validate the entry form. Returns (clean values for the DB, raw values for re-display, error list)."""
+    errors: list[str] = []
+    v = {k: (form.get(k) or "").strip() for k in ("finish", "condition", "language", "location", "acquired_on", "notes")}
+    v["quantity"] = (form.get("quantity") or "1").strip()
+    qty = 1
+    try:
+        qty = int(v["quantity"])
+        if not 1 <= qty <= 9999:
+            raise ValueError
+    except ValueError:
+        errors.append("Quantity must be a whole number from 1 to 9999.")
+    if v["condition"] and v["condition"] not in game.conditions:
+        errors.append("Pick a condition from the list.")
+    for k, n in LIMITS.items():
+        if len(v[k]) > n:
+            errors.append(f"{k.capitalize()} is too long (max {n} characters).")
+    acquired = None
+    if v["acquired_on"]:
+        try:
+            acquired = date.fromisoformat(v["acquired_on"])
+        except ValueError:
+            errors.append("Acquired date must look like 2026-12-18.")
+    extra: dict = {}
+    for f in game.entry_fields:
+        raw = (form.get(f.name) or "").strip()
+        if f.kind == "checkbox":
+            v[f.name] = bool(raw)
+            val = True if raw else None
+        elif f.kind == "select":
+            v[f.name] = raw
+            val = raw or None
+            if raw and raw not in f.options:
+                errors.append(f"Pick a valid {f.label.lower()}.")
+                val = None
+        else:
+            v[f.name] = raw[:40]
+            val = raw[:40] or None
+        if val:
+            extra[f.name] = val
+    for f in game.entry_fields:                      # drop dependents (grade, company) unless their switch is on
+        if f.depends_on and not extra.get(f.depends_on):
+            extra.pop(f.name, None)
+    clean = {"quantity": qty, "finish": v["finish"] or None, "condition": v["condition"] or None,
+             "language": v["language"] or None, "location": v["location"] or None,
+             "acquired_on": acquired, "notes": v["notes"] or None, "extra": extra or None}
+    return clean, v, errors
+
+
+def _find_stack(db: Session, library_id: int, card_id: int, c: dict) -> Entry | None:
+    """Identical cards stack into one entry. Entries with extras (e.g. graded slabs) never merge."""
+    q = select(Entry).where(Entry.library_id == library_id, Entry.catalog_card_id == card_id)
+    for col in ("finish", "condition", "language", "location"):
+        attr = getattr(Entry, col)
+        q = q.where(attr.is_(None) if c[col] is None else attr == c[col])
+    if c["extra"]:
+        return None
+    return next((e for e in db.scalars(q) if not e.extra), None)
+
+
+def _form_ctx(request, db, game: GameModule, card: CatalogCard, mode: str, values: dict, errors=(), libraries=(),
+              entry: Entry | None = None):
+    finishes = game.finish_options(card.data)
+    if values.get("finish") and values["finish"] not in finishes:
+        finishes.insert(0, values["finish"])
+    locations = [l for l in db.scalars(select(Entry.location).where(Entry.location.is_not(None)).distinct()) if l]
+    from . import auth
+    return {"game": game, "card": card, "mode": mode, "v": values, "errors": list(errors), "libraries": libraries,
+            "entry": entry, "finishes": finishes, "locations": sorted(locations),
+            "csrf_token": auth.csrf_token(request),
+            "action": "/entries" if mode == "add" else f"/entries/{entry.id}"}
+
+
+def _defaults(db, game: GameModule, card: CatalogCard) -> dict:
+    finishes = game.finish_options(card.data)
+    lang = LANG_NAMES.get(provider_config(db, game.key)["language"], "")
+    return {"quantity": "1", "finish": finishes[0] if finishes else "", "condition": game.conditions[0],
+            "language": lang, "location": "", "acquired_on": "", "notes": ""}
+
+
+def _entry_values(e: Entry) -> dict:
+    return {"quantity": str(e.quantity), "finish": e.finish or "", "condition": e.condition or "",
+            "language": e.language or "", "location": e.location or "",
+            "acquired_on": e.acquired_on.isoformat() if e.acquired_on else "", "notes": e.notes or "",
+            **(e.extra or {})}
+
+
+def _safe_next(value: str | None, fallback: str) -> str:
+    return value if value and value.startswith("/library/") and not value.startswith("//") else fallback
+
+
+# ---------- add a catalog card to a library ----------
+@router.get("/catalog/{game}/add/{source_id:path}", response_class=HTMLResponse)
+def add_form(request: Request, game: str, source_id: str, user: Account = Depends(require_user),
+             db: Session = Depends(get_db)):
+    if game not in GAMES:
+        raise HTTPException(404)
+    g, card = GAMES[game], _card(db, game, source_id)
+    libs = list(db.scalars(select(Library).where(Library.game == game).order_by(Library.name)))
+    values = _defaults(db, g, card)
+    ctx = _form_ctx(request, db, g, card, "add", values, libraries=libs)
+    ctx["selected_library"] = request.session.get(f"last_lib_{game}") or (libs[0].id if libs else None)
+    return templates.TemplateResponse(request, "_entry_form.html", ctx)
+
+
+@router.post("/entries", response_class=HTMLResponse)
+async def add_entry(request: Request, user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    form = await request.form()
+    try:
+        lib = db.get(Library, int(form.get("library_id", "")))
+    except ValueError:
+        lib = None
+    if not lib:
+        raise HTTPException(400, "Choose a library")
+    game = GAMES[lib.game]
+    card = _card(db, lib.game, str(form.get("source_id", "")))
+    clean, values, errors = parse_entry(form, game)
+    if errors:
+        ctx = _form_ctx(request, db, game, card, "add", values, errors,
+                        list(db.scalars(select(Library).where(Library.game == lib.game).order_by(Library.name))))
+        ctx["selected_library"] = lib.id
+        return templates.TemplateResponse(request, "_entry_form.html", ctx)
+
+    # Make sure the card has full details (types, rarity...) so dashboards work. Never blocks the add.
+    if not card.details_loaded:
+        try:
+            await asyncio.wait_for(sync.fetch_details(lib.game, [card.source_id]), timeout=8)
+        except Exception:  # noqa: BLE001 - source unreachable/slow: the background download fills it in later
+            pass
+        db.refresh(card)
+
+    entry = _find_stack(db, lib.id, card.id, clean)
+    if entry:
+        entry.quantity = min(9999, entry.quantity + clean["quantity"])
+        if clean["notes"] and not entry.notes:
+            entry.notes = clean["notes"]
+    else:
+        entry = Entry(library_id=lib.id, catalog_card_id=card.id, **clean)
+        db.add(entry)
+    db.commit()
+    request.session[f"last_lib_{lib.game}"] = lib.id
+    return templates.TemplateResponse(request, "_entry_added.html", {
+        "card": card, "lib": lib, "added": clean["quantity"], "total": entry.quantity,
+        "pending_details": not card.details_loaded})
+
+
+# ---------- a library's cards ----------
+@router.get("/library/{library_id}/cards", response_class=HTMLResponse)
+def library_cards(library_id: int, request: Request, q: str = "", page: int = 1, db: Session = Depends(get_db)):
+    user, lib = _lib_for_view(db, request, library_id)
+    stmt = select(Entry, CatalogCard).join(CatalogCard, Entry.catalog_card_id == CatalogCard.id) \
+        .where(Entry.library_id == lib.id)
+    q = q.strip()
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(or_(CatalogCard.name.ilike(like), CatalogCard.set_name.ilike(like),
+                              Entry.location.ilike(like), Entry.notes.ilike(like), CatalogCard.number == q))
+    found = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    page = max(1, page)
+    rows = db.execute(stmt.order_by(CatalogCard.name, CatalogCard.set_id, CatalogCard.id, Entry.id)
+                      .limit(PAGE).offset((page - 1) * PAGE)).all()
+    total = db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0)).where(Entry.library_id == lib.id)) or 0
+    here = f"/library/{lib.id}/cards?" + urlencode({k: v for k, v in {"q": q, "page": page}.items() if v})
+    return render(request, "library_cards.html", db, user, lib=lib, game=GAMES[lib.game], rows=rows, q=q,
+                  page=page, found=found, total=total, has_next=page * PAGE < found, next_url=here,
+                  current_library=lib, tab="cards")
+
+
+# ---------- edit / delete ----------
+def _entry(db: Session, entry_id: int) -> Entry:
+    e = db.get(Entry, entry_id)
+    if not e:
+        raise HTTPException(404)
+    return e
+
+
+@router.get("/entries/{entry_id}/edit", response_class=HTMLResponse)
+def edit_form(request: Request, entry_id: int, user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    e = _entry(db, entry_id)
+    g = GAMES[e.library.game]
+    return templates.TemplateResponse(request, "_entry_form.html",
+                                      _form_ctx(request, db, g, e.card, "edit", _entry_values(e), entry=e))
+
+
+@router.post("/entries/{entry_id}", response_class=HTMLResponse)
+async def update_entry(request: Request, entry_id: int, user: Account = Depends(require_user),
+                       db: Session = Depends(get_db)):
+    e = _entry(db, entry_id)
+    g = GAMES[e.library.game]
+    form = await request.form()
+    clean, values, errors = parse_entry(form, g)
+    if errors:
+        return templates.TemplateResponse(request, "_entry_form.html",
+                                          _form_ctx(request, db, g, e.card, "edit", values, errors, entry=e))
+    for k, v in clean.items():
+        setattr(e, k, v)
+    db.commit()
+    return Response(status_code=200, headers={"HX-Refresh": "true"})   # reload the list behind the dialog
+
+
+@router.post("/entries/{entry_id}/qty")
+async def change_quantity(request: Request, entry_id: int, user: Account = Depends(require_user),
+                          db: Session = Depends(get_db)):
+    e = _entry(db, entry_id)
+    form = await request.form()
+    try:
+        delta = max(-1, min(1, int(form.get("delta", "0"))))
+    except ValueError:
+        delta = 0
+    e.quantity = max(1, min(9999, e.quantity + delta))
+    db.commit()
+    return RedirectResponse(_safe_next(form.get("next"), f"/library/{e.library_id}/cards"), status_code=303)
+
+
+@router.post("/entries/{entry_id}/delete")
+async def delete_entry(request: Request, entry_id: int, user: Account = Depends(require_user),
+                       db: Session = Depends(get_db)):
+    e = _entry(db, entry_id)
+    form = await request.form()
+    back = _safe_next(form.get("next"), f"/library/{e.library_id}/cards")
+    db.delete(e)
+    db.commit()
+    return RedirectResponse(back, status_code=303)

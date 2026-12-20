@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ lib.name }} · Cards · Spark{% endblock %}
+{% block content %}
+<h1>{{ lib.name }} <span class="muted small">{{ game.label }}</span></h1>
+{% include "_library_tabs.html" %}
+
+<form class="card filters" method="get" action="/library/{{ lib.id }}/cards">
+  <input name="q" value="{{ q }}" placeholder="Filter by name, set, number, location or notes…" autocomplete="off">
+  <button class="secondary">Filter</button>
+  {% if user %}<a class="btn" href="/catalog">+ Add cards from the catalog</a>{% endif %}
+</form>
+
+{% if not rows %}
+  <div class="card"><p class="muted">{% if q %}No cards match “{{ q }}”.{% elif user %}This library is empty. Browse the <a href="/catalog">catalog</a> and press “+ Add” on a card.{% else %}This library is empty.{% endif %}</p></div>
+{% else %}
+<div class="tablewrap">
+<table class="entries">
+  <thead><tr><th></th><th>Card</th><th>Qty</th><th>Finish</th><th>Condition</th><th>Location</th><th>Details</th>{% if user %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for e, c in rows %}
+    <tr>
+      <td><img class="thumb" loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="" onerror="this.style.visibility='hidden'"></td>
+      <td><strong>{{ c.name }}</strong><div class="muted small">{{ c.set_name }}{% if c.number %} · #{{ c.number }}{% endif %}{% if c.rarity %} · {{ c.rarity }}{% endif %}</div></td>
+      <td class="qty">
+        {% if user %}
+        <form method="post" action="/entries/{{ e.id }}/qty" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next_url }}">
+          <button class="mini" name="delta" value="-1" title="One fewer" {{ 'disabled' if e.quantity <= 1 }}>−</button>
+          <span>{{ e.quantity }}</span>
+          <button class="mini" name="delta" value="1" title="One more">+</button>
+        </form>
+        {% else %}{{ e.quantity }}{% endif %}
+      </td>
+      <td>{{ e.finish or '' }}</td>
+      <td>{{ e.condition or '' }}</td>
+      <td>{{ e.location or '' }}</td>
+      <td class="small">
+        {% if e.extra and e.extra.graded %}<span class="badge">{{ e.extra.grading_company or 'Graded' }}{% if e.extra.grade %} {{ e.extra.grade }}{% endif %}</span>{% endif %}
+        {% if e.language %}<span class="muted">{{ e.language }}</span>{% endif %}
+        {% if e.notes %}<div class="muted">{{ e.notes }}</div>{% endif %}
+      </td>
+      {% if user %}
+      <td class="actions">
+        <button class="secondary mini" hx-get="/entries/{{ e.id }}/edit" hx-target="#dlg" hx-swap="innerHTML">Edit</button>
+        <form method="post" action="/entries/{{ e.id }}/delete" class="inline" onsubmit="return confirm('Remove this entry from the library?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="{{ next_url }}">
+          <button class="danger mini">Remove</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted small">
+  {{ found }} entr{{ 'y' if found == 1 else 'ies' }}
+  {% if page > 1 %}· <a href="/library/{{ lib.id }}/cards?q={{ q|urlencode }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+  {% if has_next %}· <a href="/library/{{ lib.id }}/cards?q={{ q|urlencode }}&page={{ page + 1 }}">Next →</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

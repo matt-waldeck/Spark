@@ -61,9 +61,16 @@ class SyncState:
 
 
 class _Limiter:
-    """Spaces request starts at least 1/rate seconds apart."""
+    """Spaces request starts 1/rate seconds apart, and adapts: halves the rate whenever the server pushes back
+    (down to a floor), then creeps back up toward the configured rate once requests go through cleanly."""
     def __init__(self, rate: float):
-        self.interval, self._next, self._lock = 1.0 / rate, 0.0, asyncio.Lock()
+        self.max_rate = self.rate = rate
+        self.floor = max(0.5, rate / 10)
+        self._ok, self._next, self._lock = 0, 0.0, asyncio.Lock()
+
+    @property
+    def interval(self) -> float:
+        return 1.0 / self.rate
 
     async def wait(self) -> None:
         async with self._lock:
@@ -72,6 +79,14 @@ class _Limiter:
             self._next = max(now, self._next) + self.interval
         if delay:
             await asyncio.sleep(delay)
+
+    def report(self, throttled: bool) -> None:
+        if throttled:
+            self.rate, self._ok = max(self.floor, self.rate / 2), 0
+        else:
+            self._ok += 1
+            if self._ok >= 25 and self.rate < self.max_rate:
+                self.rate, self._ok = min(self.max_rate, self.rate * 1.25), 0
 
 
 _states: dict[str, SyncState] = {}
@@ -178,11 +193,17 @@ def _note_error(state: SyncState, text: str) -> None:
 
 
 async def _fetch_card(provider, card_id: str, state: SyncState, limiter: "_Limiter | None" = None):
+    before = getattr(provider, "throttled_count", 0)
     try:
         if limiter:
             await limiter.wait()
-        return await provider.get_card(card_id)
+        row = await provider.get_card(card_id)
+        if limiter:
+            limiter.report(getattr(provider, "throttled_count", 0) > before)
+        return row
     except (ProviderError, KeyError) as e:
+        if limiter:
+            limiter.report(True)       # a card that failed after retries usually means we're being throttled
         _note_error(state, f"{card_id}: {e}")
         return None
 
@@ -190,12 +211,14 @@ async def _fetch_card(provider, card_id: str, state: SyncState, limiter: "_Limit
 async def _load_details(provider, ids: list[str], game: str, state: SyncState, rate: float | None = None) -> int:
     loaded = 0
     limiter = _Limiter(rate) if rate else None
-    size = THROTTLED_CHUNK if rate else FAST_CHUNK
+    size = max(THROTTLED_CHUNK, int(rate * 2)) if rate else FAST_CHUNK
     for i in range(0, len(ids), size):
         if state.cancel:
             break
         chunk = ids[i:i + size]
         rows = [r for r in await asyncio.gather(*(_fetch_card(provider, cid, state, limiter) for cid in chunk)) if r]
+        if limiter:
+            state.rate = limiter.rate     # the ETA follows the current (possibly slowed-down) speed
         if rows:
             await asyncio.to_thread(_store, game, rows, state)
             loaded += len(rows)
@@ -244,6 +267,8 @@ async def _details(provider, game: str, everything: bool, state: SyncState, rate
     state.phase, state.unit = "Finding cards to download", "cards"
     ids = await asyncio.to_thread(_ids_needing_details, game, everything)
     state.total, state.done, state.cards_added, state.rate = len(ids), 0, 0, rate
+    if rate and hasattr(provider, "set_concurrency"):
+        provider.set_concurrency(max(4, int(rate * 2)))   # enough parallelism to actually reach the target rate
     state.phase = "Downloading card details" + (" (background, throttled)" if rate else "")
     loaded = await _load_details(provider, ids, game, state, rate)
     state.message = (f"Stopped after {loaded} cards" if state.cancel else f"Downloaded details for {loaded} cards") \
@@ -288,6 +313,8 @@ async def fetch_details(game: str, source_ids: list[str]) -> int:
             CatalogCard.game == game, CatalogCard.source_id.in_(source_ids), CatalogCard.details_loaded.is_(False))))
         provider = build_provider(db, game)
     state = SyncState(game=game)
+    if hasattr(provider, "max_attempts"):
+        provider.max_attempts = 2          # interactive: fail fast; the background download retries properly later
     try:
         if not need:
             return 0

@@ -26,13 +26,14 @@ def is_valid_url(url: str) -> bool:
 
 
 def default_concurrency(base_url: str) -> int:
-    # Be polite to the public API; a server you host yourself can take much more.
-    return 4 if urlparse(base_url).hostname == PUBLIC_HOST else 16
+    # Parallel requests for the fast index phase. A server you host yourself can take much more.
+    return 8 if urlparse(base_url).hostname == PUBLIC_HOST else 32
 
 
 def default_background_rate(base_url: str) -> float:
-    """Requests/second for the slow background details download. Gentle on the public API."""
-    return 2.0 if urlparse(base_url).hostname == PUBLIC_HOST else 10.0
+    """Requests/second for the background details download: ~20,000 cards in about 35 minutes on the public API.
+    The download slows itself down automatically if the server answers with rate-limit responses."""
+    return 10.0 if urlparse(base_url).hostname == PUBLIC_HOST else 30.0
 
 
 def normalize_brief(set_raw: dict, card: dict) -> dict:
@@ -112,8 +113,13 @@ class TCGdexProvider:
         self.lang = language or "en"
         self._sem = asyncio.Semaphore(concurrency or default_concurrency(self.base))
         self._retry_delay = retry_delay
+        self.max_attempts = 5            # on-demand lookups lower this so a down server fails fast
+        self.throttled_count = 0          # times the server told us to slow down (429/503)
         self._client = client or httpx.AsyncClient(
             timeout=30, follow_redirects=True, headers={"User-Agent": f"Spark/{__version__}"})
+
+    def set_concurrency(self, n: int) -> None:
+        self._sem = asyncio.Semaphore(max(1, n))
 
     async def aclose(self):
         await self._client.aclose()
@@ -124,7 +130,7 @@ class TCGdexProvider:
     async def _get_json(self, path: str):
         url, delay = self._url(path), self._retry_delay
         last = ""
-        for attempt in range(5):
+        for attempt in range(self.max_attempts):
             try:
                 async with self._sem:
                     r = await self._client.get(url)
@@ -139,12 +145,14 @@ class TCGdexProvider:
                 if r.status_code == 404:
                     raise ProviderError(f"Not found: {url}")
                 last = f"HTTP {r.status_code}"
+                if r.status_code in (429, 503):
+                    self.throttled_count += 1
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break
                 retry_after = r.headers.get("retry-after")
                 if retry_after and retry_after.isdigit():
                     delay = max(delay, min(int(retry_after), 60))
-            if attempt < 4:
+            if attempt < self.max_attempts - 1:
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)
         raise ProviderError(f"Could not fetch {url} ({last})")

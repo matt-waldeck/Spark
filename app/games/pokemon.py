@@ -1,4 +1,4 @@
-from .base import GameModule, SearchField as F
+from .base import EntryField, GameModule, SearchField as F
 
 POKEMON = GameModule(
     key="pokemon",
@@ -20,7 +20,13 @@ POKEMON = GameModule(
     ),
     query_by="name,number,set_name",
     query_by_weights="4,2,1",
-    entry_fields=("graded", "grading_company", "grade"),
+    entry_fields=(
+        EntryField("graded", "Graded", "checkbox"),
+        EntryField("grading_company", "Grading company", "select", ("PSA", "BGS", "CGC", "SGC", "Other"), depends_on="graded"),
+        EntryField("grade", "Grade", "text", depends_on="graded"),
+    ),
+    variant_labels={"normal": "Normal", "reverse": "Reverse Holo", "holo": "Holo",
+                    "firstEdition": "1st Edition", "wPromo": "W Promo"},
     default_widgets=(
         {"id": "total_cards", "type": "stat", "title": "Total cards", "x": 0, "y": 0, "w": 3, "h": 2},
         {"id": "unique_cards", "type": "stat", "title": "Unique cards", "x": 3, "y": 0, "w": 3, "h": 2},

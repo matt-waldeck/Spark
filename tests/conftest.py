@@ -109,5 +109,6 @@ def owner(fake_ts):
     r = c.post("/login", data={"csrf_token": _csrf(c, "/login"), "username": "me", "password": PASSWORD},
                follow_redirects=False)
     assert r.status_code == 303
-    c.csrf = lambda path="/settings": _csrf(c, path)
+    c.csrf = lambda path="/catalog": _csrf(c, path)
+    c.settings = lambda: c.get("/settings", headers={"HX-Request": "true"}).text   # Settings is an htmx overlay
     return c

@@ -42,7 +42,9 @@ def rows():
 
 
 def wipe_catalog():
+    from app.models import Entry
     with SessionLocal() as db:
+        db.query(Entry).delete()                    # entries reference catalog cards
         db.query(CatalogCard).delete()
         db.commit()
 
@@ -205,7 +207,7 @@ def test_index_rows_have_images_too(owner, clean_catalog, monkeypatch):
 
 
 def test_settings_page_and_source_config(owner):
-    html = owner.get("/settings").text
+    html = owner.settings()
     assert "Catalog source URL" in html and "TCGdex" in html and "Image cache" in html
     assert "Download all card details" in html and "with full details" in html
 
@@ -238,7 +240,7 @@ def test_test_connection_reports_failure(owner, monkeypatch):
     import app.routes_catalog as rc
     monkeypatch.setattr(rc, "build_provider", lambda db, game: Dead())
     owner.post("/settings/catalog/pokemon/test", data={"csrf_token": owner.csrf()}, follow_redirects=False)
-    assert "Connection failed: connection refused" in owner.get("/settings").text
+    assert "Connection failed: connection refused" in owner.settings()
 
 
 def test_sync_endpoint_validates_mode_and_runs(owner, clean_catalog, monkeypatch):
@@ -276,7 +278,7 @@ def test_auto_mode_fast_index_then_throttled_details(fake_ts, clean_catalog, mon
 
 def test_stop_keeps_progress_and_flag(fake_ts, clean_catalog, monkeypatch):
     counts = {"sets": 0, "set_detail": 0, "card": 0}
-    monkeypatch.setattr(sync, "provider_config", lambda db, game: {"background_rate": 500.0})
+    monkeypatch.setattr(sync, "provider_config", lambda db, game: {"background_rate": 0.4})  # chunk size 1
     monkeypatch.setattr(sync, "THROTTLED_CHUNK", 1)
     with SessionLocal() as db:
         settings_store.set_many(db, **{"catalog.pokemon.background": "1"})
@@ -320,7 +322,7 @@ def test_first_library_of_a_game_starts_catalog_setup_once(owner, monkeypatch):
 
     owner.post("/settings/libraries", data={"csrf_token": owner.csrf(), "name": "Main", "game": "pokemon"}, follow_redirects=False)
     assert calls == [("pokemon", "auto")]
-    assert "Setting up the Pokémon TCG catalog in the background" in owner.get("/settings").text
+    assert "Setting up the Pokémon TCG catalog in the background" in owner.settings()
     with SessionLocal() as db:
         assert settings_store.get(db, "catalog.pokemon.background") == "1"
 
@@ -351,11 +353,13 @@ def test_resume_background_at_startup(monkeypatch):
 def test_background_rate_config(owner):
     from app.catalog import provider_config
     with SessionLocal() as db:
-        assert provider_config(db, "pokemon")["background_rate"] == 2.0     # public API default is gentle
+        rate = provider_config(db, "pokemon")["background_rate"]
+        assert rate == 10.0
+        assert 25000 / rate < 3600                                           # a ~25k-card catalog finishes in under an hour
     owner.post("/settings/catalog/pokemon/config", follow_redirects=False,
                data={"csrf_token": owner.csrf(), "base_url": "http://tcgdex.local:3000", "language": "", "concurrency": "", "background_rate": ""})
     with SessionLocal() as db:
-        assert provider_config(db, "pokemon")["background_rate"] == 10.0    # own server default
+        assert provider_config(db, "pokemon")["background_rate"] == 30.0    # own server default
     owner.post("/settings/catalog/pokemon/config", follow_redirects=False,
                data={"csrf_token": owner.csrf(), "base_url": "", "language": "", "concurrency": "", "background_rate": "0.5"})
     with SessionLocal() as db:
@@ -376,3 +380,39 @@ def test_catalog_page_shows_running_download(owner, monkeypatch):
         assert "Setting up catalog" in html and "500/20000 cards" in html and "remaining" in html and "Stop" in html
     finally:
         sync._states.pop("pokemon")
+
+
+def test_limiter_slows_down_when_throttled_and_recovers():
+    lim = sync._Limiter(10.0)
+    lim.report(True)
+    assert lim.rate == 5.0
+    for _ in range(10):
+        lim.report(True)
+    assert lim.rate == lim.floor == 1.0                                       # never below the floor
+    for _ in range(25 * 20):
+        lim.report(False)
+    assert lim.rate == 10.0                                                   # recovers to the configured rate, no further
+
+
+def test_background_phase_backs_off_on_429(fake_ts, clean_catalog, monkeypatch):
+    seen = {"n": 0}
+
+    def handler(request):
+        p = request.url.path
+        if p == "/v2/en/sets":
+            return httpx.Response(200, json=[{"id": "swsh3", "name": "Darkness Ablaze"}])
+        if p == "/v2/en/sets/swsh3":
+            return httpx.Response(200, json=SET)
+        seen["n"] += 1
+        if seen["n"] <= 2:
+            return httpx.Response(429, headers={"retry-after": "0"})
+        cid = p.rsplit("/", 1)[1]
+        return httpx.Response(200, json={**RAW, "id": cid, "localId": cid.split("-")[1]})
+
+    monkeypatch.setattr(sync, "provider_config", lambda db, game: {"background_rate": 400.0})
+    monkeypatch.setattr(sync, "build_provider", lambda db, game: TCGdexProvider(
+        "http://x", "en", retry_delay=0, client=httpx.AsyncClient(transport=httpx.MockTransport(handler))))
+    state = sync.SyncState(game="pokemon", mode="auto", running=True)
+    asyncio.run(sync._run("pokemon", "auto", state))
+    assert state.error == "" and all(c.details_loaded for c in rows().values())   # retried through the 429s
+    assert state.rate < 400.0                                                      # and slowed down because of them

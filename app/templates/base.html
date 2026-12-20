@@ -43,5 +43,44 @@
     {% if flash %}<div class="card flash">{{ flash }}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
+  <dialog id="dlg"></dialog>
+  <dialog id="settings" class="drawer" aria-label="Settings">
+    <div class="drawerhead"><strong>⚙ Settings</strong><button type="button" class="secondary mini" id="settings-close">Close</button></div>
+    <div id="settings-body"></div>
+  </dialog>
+  <script>
+    (function () {
+      var dlg = document.getElementById('dlg'), drawer = document.getElementById('settings');
+      var body = document.getElementById('settings-body'), dirty = false;
+
+      function openSettings() { dirty = false; htmx.ajax('GET', '/settings', { target: '#settings-body', swap: 'innerHTML' }); }
+
+      // htmx loads dialog content; show the matching dialog once it has been swapped in.
+      document.body.addEventListener('htmx:afterSwap', function (e) {
+        if (e.detail.target.id === 'dlg' && !dlg.open) dlg.showModal();
+        if (e.detail.target.id === 'settings-body' && !drawer.open) drawer.showModal();
+      });
+      // Anything changed from inside Settings (libraries, guests...) means the page behind it is stale.
+      document.body.addEventListener('htmx:afterRequest', function (e) {
+        var el = e.detail.elt;
+        if (e.detail.successful && e.detail.requestConfig && e.detail.requestConfig.verb !== 'get' && el && el.closest && el.closest('#settings-body')) dirty = true;
+      });
+      // Closing empties the panel (which also stops any progress polling) and refreshes the page if needed.
+      drawer.addEventListener('close', function () { body.innerHTML = ''; if (dirty) { dirty = false; location.reload(); } });
+      drawer.addEventListener('click', function (e) { if (e.target === drawer) drawer.close(); });
+      document.getElementById('settings-close').addEventListener('click', function () { drawer.close(); });
+      dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+
+      // Every link to /settings opens the overlay instead of navigating.
+      document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('a[href="/settings"]');
+        if (a && window.htmx && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); openSettings(); }
+      });
+      // Visiting /settings directly redirects to /#settings, which opens it.
+      window.addEventListener('DOMContentLoaded', function () {
+        if (location.hash === '#settings') { history.replaceState(null, '', location.pathname + location.search); openSettings(); }
+      });
+    })();
+  </script>
 </body>
 </html>

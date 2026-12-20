@@ -11,7 +11,7 @@ services:
       SPARK_COOKIE_SECURE: ${SPARK_COOKIE_SECURE:-0}   # set to 1 when served over HTTPS
       TYPESENSE_HOST: typesense
       TYPESENSE_PORT: "8108"
-      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in .env (run ./start.sh to create one)}
+      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?TYPESENSE_API_KEY is not set - see "Quick start" in the README}
     volumes:
       - ./data/spark:/data      # database, settings, backups  (BACK THIS UP)
       - ./data/cache:/cache     # card image cache             (re-downloadable)

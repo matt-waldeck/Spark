@@ -23,6 +23,8 @@ def client(timeout: int = 5):
         "nodes": [{"host": TYPESENSE["host"], "port": str(TYPESENSE["port"]), "protocol": TYPESENSE["protocol"]}],
         "api_key": TYPESENSE["api_key"],
         "connection_timeout_seconds": timeout,
+        "num_retries": 1,
+        "retry_interval_seconds": 0.1,
     })
 
 

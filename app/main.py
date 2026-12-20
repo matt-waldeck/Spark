@@ -3,7 +3,7 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,6 +16,8 @@ from .games import GAMES, get_game
 from .catalog import sync
 from .models import Entry, Library
 from .routes_catalog import router as catalog_router, settings_context
+from .routes_backup import router as backup_router
+from .routes_library import router as library_router
 from .web import (BASE, MIN_PASSWORD, Account, Redirect, current_user, has_account, log_in, render,
                   require_user)
 
@@ -59,10 +61,15 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 app.include_router(catalog_router)
+app.include_router(library_router)
+app.include_router(backup_router)
 
 
 @app.exception_handler(Redirect)
-async def _redirect(_: Request, exc: Redirect):
+async def _redirect(request: Request, exc: Redirect):
+    if request.headers.get("hx-request"):
+        # An htmx request (dialog/overlay) must never swap a whole page into itself: navigate the browser instead.
+        return Response(status_code=200, headers={"HX-Redirect": exc.url})
     return RedirectResponse(exc.url, status_code=303)
 
 
@@ -177,20 +184,22 @@ def library_dashboard(library_id: int, request: Request, db: Session = Depends(g
     unique = db.scalar(select(func.count(func.distinct(Entry.catalog_card_id))).where(Entry.library_id == lib.id)) or 0
     return render(
         request, "library_dashboard.html", db, user,
-        lib=lib, game=get_game(lib.game), total=total, unique=unique, current_library=lib,
+        lib=lib, game=get_game(lib.game), total=total, unique=unique, current_library=lib, tab="dashboard",
     )
 
 
 # ---------- Settings (sign-in required) ----------
 @app.get("/settings", response_class=HTMLResponse)
 def settings(request: Request, user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    if not request.headers.get("hx-request"):
+        raise Redirect("/#settings")          # Settings is an overlay: opening the URL directly opens it over the dashboard
     rows = db.execute(
         select(Library, func.coalesce(func.sum(Entry.quantity), 0))
         .outerjoin(Entry, Entry.library_id == Library.id)
         .group_by(Library.id)
         .order_by(Library.name)
     ).all()
-    return render(request, "settings.html", db, user, library_rows=rows, min_password=MIN_PASSWORD,
+    return render(request, "_settings_body.html", db, user, library_rows=rows, min_password=MIN_PASSWORD,
                   **settings_context(db))
 
 

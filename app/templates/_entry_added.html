@@ -1,0 +1,10 @@
+<div class="added">
+  <h2>Added</h2>
+  <p>{{ added }}× <strong>{{ card.name }}</strong> ({{ card.set_name }}{% if card.number %} · #{{ card.number }}{% endif %}) to <strong>{{ lib.name }}</strong>.
+     {% if total != added %}You now have {{ total }} of this card.{% endif %}</p>
+  {% if pending_details %}<p class="muted small">The catalog source couldn't be reached just now, so this card's full details (type, rarity…) will fill in later.</p>{% endif %}
+  <div class="inline">
+    <a class="btn" href="/library/{{ lib.id }}/cards">View library</a>
+    <button type="button" class="secondary" onclick="this.closest('dialog').close()">Keep browsing</button>
+  </div>
+</div>

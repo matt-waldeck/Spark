@@ -2,6 +2,7 @@
 {% block title %}{{ lib.name }} · Spark{% endblock %}
 {% block content %}
 <h1>{{ lib.name }} <span class="muted small">{{ game.label }}</span></h1>
+{% include "_library_tabs.html" %}
 
 <div class="stats">
   <div class="card stat"><div class="num">{{ total }}</div><div class="muted">Total cards</div></div>

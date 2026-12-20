@@ -6,7 +6,7 @@
     {% if state.mode != 'reindex' %}
       <progress max="100" value="{{ state.percent }}"></progress>
       <span class="muted small">{{ state.done }}/{{ state.total }} {{ state.unit }} · {{ state.cards_added }} cards {{ 'added' if state.unit == 'sets' else 'updated' }}{% if state.failed %} · {{ state.failed }} failed{% endif %}{% if state.eta_text %} · {{ state.eta_text }} remaining{% endif %}</span>
-      <form method="post" action="/settings/catalog/{{ game_key }}/stop" class="inline">
+      <form hx-post="/settings/catalog/{{ game_key }}/stop" hx-target="#sync-{{ game_key }}" hx-swap="outerHTML" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Stop</button>
       </form>
     {% endif %}

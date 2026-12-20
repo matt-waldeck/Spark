@@ -1,0 +1,59 @@
+<form class="entryform" hx-post="{{ action }}" hx-target="#dlg" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if mode == 'add' %}<input type="hidden" name="source_id" value="{{ card.source_id }}">{% endif %}
+
+  <header class="dlghead">
+    <img src="/img/{{ game.key }}/low/{{ card.source_id }}" alt="" onerror="this.style.visibility='hidden'">
+    <div>
+      <h2>{{ card.name }}</h2>
+      <div class="muted">{{ card.set_name }}{% if card.number %} · #{{ card.number }}{% endif %}{% if card.rarity %} · {{ card.rarity }}{% endif %}</div>
+      {% if mode == 'add' and not card.details_loaded %}<div class="muted small">Full card details are downloaded when you add it.</div>{% endif %}
+    </div>
+  </header>
+
+  {% for e in errors %}<div class="card error">{{ e }}</div>{% endfor %}
+
+  {% if mode == 'add' and not libraries %}
+    <p class="muted">You don't have a {{ game.label }} library yet. Create one in <a href="/settings">Settings</a>, then add cards to it.</p>
+    <button type="button" class="secondary" onclick="this.closest('dialog').close()">Close</button>
+  {% else %}
+  {% if mode == 'add' %}
+  <label>Library
+    <select name="library_id">
+      {% for l in libraries %}<option value="{{ l.id }}" {{ 'selected' if l.id == selected_library }}>{{ l.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+
+  <div class="formgrid">
+    <label>Quantity <input type="number" name="quantity" min="1" max="9999" value="{{ v.quantity }}" required></label>
+    <label>Finish
+      <select name="finish">{% for o in finishes %}<option {{ 'selected' if o == v.finish }}>{{ o }}</option>{% endfor %}</select>
+    </label>
+    <label>Condition
+      <select name="condition"><option value="">—</option>{% for o in game.conditions %}<option {{ 'selected' if o == v.condition }}>{{ o }}</option>{% endfor %}</select>
+    </label>
+    <label>Language <input name="language" list="dl-langs" value="{{ v.language }}" maxlength="30"></label>
+    <label>Location (binder, box…) <input name="location" list="dl-locs" value="{{ v.location }}" maxlength="120"></label>
+    <label>Acquired <input type="date" name="acquired_on" value="{{ v.acquired_on }}"></label>
+    {% for f in game.entry_fields %}
+      {% if f.kind == 'checkbox' %}
+        <label class="check"><input type="checkbox" name="{{ f.name }}" value="1" {{ 'checked' if v[f.name] }}> {{ f.label }}</label>
+      {% elif f.kind == 'select' %}
+        <label>{{ f.label }}<select name="{{ f.name }}"><option value="">—</option>{% for o in f.options %}<option {{ 'selected' if o == v[f.name] }}>{{ o }}</option>{% endfor %}</select></label>
+      {% else %}
+        <label>{{ f.label }}<input name="{{ f.name }}" value="{{ v[f.name] or '' }}" maxlength="40"></label>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <label>Notes <textarea name="notes" rows="3" maxlength="2000">{{ v.notes }}</textarea></label>
+
+  <datalist id="dl-langs">{% for l in game.languages %}<option value="{{ l }}">{% endfor %}</datalist>
+  <datalist id="dl-locs">{% for l in locations %}<option value="{{ l }}">{% endfor %}</datalist>
+
+  <div class="inline">
+    <button>{{ 'Add to library' if mode == 'add' else 'Save changes' }}</button>
+    <button type="button" class="secondary" onclick="this.closest('dialog').close()">Cancel</button>
+  </div>
+  {% endif %}
+</form>
