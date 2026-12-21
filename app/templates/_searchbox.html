@@ -1,0 +1,7 @@
+<form method="get" action="/catalog" class="bigsearch" role="search">
+  {% if current_library %}<input type="hidden" name="library" value="{{ current_library.id }}">{% endif %}
+  <input type="search" name="q" autocomplete="off" placeholder="Search {{ current_library.name if current_library else 'everything' }}…" aria-label="Search"
+         hx-get="/search/preview" hx-include="closest form" hx-trigger="input changed delay:120ms, focus" hx-target="next .preview" hx-sync="this:replace">
+  <div class="preview" aria-live="polite"></div>
+</form>
+<script src="/static/searchbox.js"></script>

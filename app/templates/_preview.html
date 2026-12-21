@@ -1,0 +1,11 @@
+<ul>
+{% for h in hits %}
+  <li><a href="/catalog?{% if library_id %}library={{ library_id }}&amp;{% endif %}q={{ (h.name ~ ' ' ~ (h.number or '')) | urlencode }}">
+    <img src="/img/{{ game_key }}/low/{{ h.id }}" alt="" onerror="this.style.visibility='hidden'">
+    <span><strong>{{ h.name }}</strong><br><span class="muted small">{{ h.set_name }}{% if h.number %} · #{{ h.number }}{% endif %}{% if owned.get(h.id) %} · ✓ {{ owned[h.id] | join(", ") }}{% endif %}</span></span>
+  </a></li>
+{% else %}
+  <li class="muted">No matches.</li>
+{% endfor %}
+  <li><a href="/catalog?{% if library_id %}library={{ library_id }}&amp;{% endif %}q={{ q | urlencode }}">See all results →</a></li>
+</ul>

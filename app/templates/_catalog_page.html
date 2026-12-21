@@ -9,6 +9,6 @@
   <button type="button" class="addbtn" hx-get="/catalog/{{ game_key }}/add/{{ h.id }}{% if library_id %}?library={{ library_id }}{% endif %}" hx-target="#dlg" hx-swap="innerHTML">+ Add</button>
 </div>
 {% else %}
-  {% if page == 1 %}<p class="muted section">{% if heading == "In this library" %}No matches in this library.{% elif heading == "More from the catalog" %}No other matches in the catalog.{% else %}No cards found.{% endif %}</p>{% endif %}
+  {% if page == 1 %}<p class="muted section">{% if heading in ("In this library", "In your libraries") %}No matches among your cards.{% elif heading == "More from the catalog" %}No other matches in the catalog.{% else %}No cards found.{% endif %}</p>{% endif %}
 {% endfor %}
 {% if next_url %}<div class="sentinel" hx-get="{{ next_url }}" hx-trigger="revealed" hx-swap="outerHTML"></div>{% endif %}

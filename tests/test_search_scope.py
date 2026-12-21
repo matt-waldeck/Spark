@@ -26,6 +26,12 @@ def test_ownership_stays_indexed_and_scopes_results(owner, fake_ts, monkeypatch)
             assert "Zzother" not in get("all") and "section=other" in get("all")  # collection first
             assert "Zzother" in get("all", "&section=other") and "Zzowned" not in get("all", "&section=other")
 
+        with monkeypatch.context() as m:  # preview and the All libraries page
+            m.setattr(search, "client", down)
+            assert "Scope ×2" in owner.get("/search/preview?q=Zz").text
+            assert "×2 in this library" in owner.get(f"/search/preview?q=Zz&library={lib.id}").text
+            assert owner.get("/search/preview?q=").text == ""
+            assert "Search everything" in owner.get("/").text
         second = Library(name="Second", game="pokemon")
         db.add(second)
         db.commit()

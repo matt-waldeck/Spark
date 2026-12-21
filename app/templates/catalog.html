@@ -13,13 +13,11 @@
   {% if lib %}<input type="hidden" name="library" value="{{ lib.id }}">{% endif %}
   <input name="q" value="{{ q }}" hx-sync="#f:replace" placeholder="Search by name, number or set…" autocomplete="off" autofocus
          hx-get="/catalog/results" hx-trigger="input changed delay:120ms, search" hx-target="#results" hx-include="#f">
-  {% if lib %}
   <select name="scope" aria-label="Where to search" hx-sync="#f:replace" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
-    <option value="all">Library + catalog</option>
-    <option value="mine">This library only</option>
+    <option value="all">{{ "Library" if lib else "All libraries" }} + catalog</option>
+    <option value="mine">{{ "This library" if lib else "My libraries" }} only</option>
     <option value="catalog">Catalog only</option>
   </select>
-  {% endif %}
   {% for field, label in [("series", "Series"), ("supertype", "Category"), ("types", "Type"), ("rarity", "Rarity"), ("set_name", "Set")] %}
   <select name="{{ field }}" hx-sync="#f:replace" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
     <option value="">{{ label }}: any</option>

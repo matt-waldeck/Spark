@@ -154,4 +154,4 @@ After fixing `.env`, run `docker compose up -d` (it recreates the containers). T
 
 ## Search
 
-Use the search box at the top of any library page. It searches that library and its game's catalog, listing the library's cards first. A dropdown narrows it to one or the other. Notes and storage locations are not searched.
+Use the centered search box; a preview appears as you type. On All libraries it searches every library plus the catalog. On a library page it searches that library and its game's catalog, listing the library's cards first. A dropdown narrows it to one or the other. Notes and storage locations are not searched.

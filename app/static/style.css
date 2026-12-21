@@ -89,7 +89,15 @@ dialog.drawer[open] { animation: drawerin .18s ease-out; }
 .btn.mini { padding: .15rem .5rem; font-size: .85rem; }
 code { background: #10131a; padding: .05rem .35rem; border-radius: 4px; }
 .grid-stack-item-content.card { margin: 0; overflow: auto; }
-.whead { cursor: move; margin-bottom: .4rem; }
+.whead { margin-bottom: .4rem; }
+.editing .whead { cursor: move; }
 .bar { height: 6px; margin-bottom: .4rem; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .section { grid-column: 1 / -1; margin: .5rem 0 0; }
+.bigsearch { position: relative; max-width: 560px; margin: 0 auto 1.25rem; }
+.bigsearch input { width: 100%; font-size: 1.05rem; }
+.preview { position: absolute; left: 0; right: 0; z-index: 50; }
+.preview ul { list-style: none; margin: .25rem 0 0; padding: .25rem; background: var(--panel); border: 1px solid #2f3442; border-radius: 10px; }
+.preview li a { display: flex; gap: .6rem; align-items: center; padding: .35rem .5rem; color: var(--text); text-decoration: none; }
+.preview li a:hover, .preview li a:focus { background: var(--bg); }
+.preview img { width: 32px; height: 44px; object-fit: contain; }

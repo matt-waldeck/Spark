@@ -1,5 +1,6 @@
 {% if pending %}<p class="muted small">{{ pending }} card(s) are still waiting for details, so type and rarity leave them out.</p>{% endif %}
-{% if user %}<p class="small muted" id="dash-tools">Drag a title to move, drag a corner to resize. <button type="button" class="secondary mini" id="dash-reset">Reset layout</button> <span id="dash-status" role="status"></span></p>{% endif %}
+{% if user %}<p class="small muted" id="dash-tools"><button type="button" class="secondary mini" id="dash-edit" aria-pressed="false">Edit layout</button>
+  <span id="dash-help" hidden>Drag a title to move, drag a corner to resize. <button type="button" class="secondary mini" id="dash-reset">Reset layout</button></span> <span id="dash-status" role="status"></span></p>{% endif %}
 <div class="grid-stack" data-save="{{ save_url }}" data-csrf="{{ csrf_token }}" data-edit="{{ 1 if user else 0 }}">
 {% for w in widgets %}
   <div class="grid-stack-item" gs-id="{{ w.id }}" gs-x="{{ w.x }}" gs-y="{{ w.y }}" gs-w="{{ w.w }}" gs-h="{{ w.h }}">
