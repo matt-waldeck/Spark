@@ -3,21 +3,24 @@ and the index is rebuilt from it whenever it is missing or out of date (e.g. aft
 import hashlib
 import json
 import time
+from functools import lru_cache
 
 import typesense
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import Session
 
 from . import settings_store
 from .config import TYPESENSE
 from .db import SessionLocal
 from .games import GAMES
-from .models import CatalogCard
+from .models import CatalogCard, Entry
 
 PER_PAGE = 48
 _COLUMNS = {"name", "set_id", "set_name", "number", "rarity"}
 _facet_cache: dict[str, tuple[float, dict]] = {}
 
 
+@lru_cache(maxsize=None)   # reuse connections: a new client per keystroke adds latency
 def client(timeout: int = 5):
     return typesense.Client({
         "nodes": [{"host": TYPESENSE["host"], "port": str(TYPESENSE["port"]), "protocol": TYPESENSE["protocol"]}],
@@ -36,12 +39,28 @@ def schema_for(game: str) -> dict:
     return {
         "name": collection_name(game),
         "fields": [{"name": f.name, "type": f.type, "facet": f.facet, "optional": f.optional}
-                   for f in GAMES[game].search_fields],
+                   for f in GAMES[game].search_fields]
+                  # which libraries own the card; [0] = none, so "not owned" is a plain match
+                  + [{"name": "library_ids", "type": "int32[]"}],
     }
 
 
 def schema_fingerprint(game: str) -> str:
     return hashlib.sha256(json.dumps(schema_for(game), sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _owners(card_ids: list[int]) -> dict[int, list[int]]:
+    out: dict[int, set] = {}
+    with SessionLocal() as db:
+        for card_id, lib_id in db.execute(select(Entry.catalog_card_id, Entry.library_id)
+                                          .where(Entry.catalog_card_id.in_(card_ids))):
+            out.setdefault(card_id, set()).add(lib_id)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def docs_for(game: str, cards) -> list[dict]:
+    owners = _owners([c.id for c in cards])
+    return [{**doc_for(game, c), "library_ids": owners.get(c.id, [0])} for c in cards]
 
 
 def doc_for(game: str, card: CatalogCard) -> dict:
@@ -88,7 +107,7 @@ def _import(game: str, docs: list[dict]) -> None:
 
 def index_cards(game: str, cards) -> None:
     ensure_collection(game)
-    _import(game, [doc_for(game, c) for c in cards])
+    _import(game, docs_for(game, list(cards)))
     _facet_cache.pop(game, None)
 
 
@@ -110,7 +129,7 @@ def reindex_all(game: str, progress=None) -> int:
             ).all()
             if not batch:
                 break
-            _import(game, [doc_for(game, card) for card in batch])
+            _import(game, docs_for(game, batch))
             last_id = batch[-1].id
             done += len(batch)
             if progress:
@@ -148,6 +167,35 @@ def health() -> tuple[bool, str]:
         return False, f"{type(e).__name__}: {e}"[:200]
 
 
+# ---------- keeping ownership current ----------
+# Every ORM change to entries (add, edit, quantity, delete, library delete) passes through here.
+@event.listens_for(Session, "after_flush")
+def _note_changes(session, _ctx):
+    ids = {e.catalog_card_id for e in [*session.new, *session.dirty, *session.deleted] if isinstance(e, Entry)}
+    if ids:
+        session.info.setdefault("owned_changed", set()).update(ids)
+
+
+@event.listens_for(Session, "after_rollback")
+def _forget_changes(session):
+    session.info.pop("owned_changed", None)
+
+
+@event.listens_for(Session, "after_commit")
+def _sync_ownership(session):
+    ids = session.info.pop("owned_changed", None)
+    if not ids:
+        return
+    with SessionLocal() as db:
+        cards = db.scalars(select(CatalogCard).where(CatalogCard.id.in_(ids))).all()
+        for game in {c.game for c in cards}:
+            try:
+                index_cards(game, [c for c in cards if c.game == game])
+            except Exception as e:  # noqa: BLE001 - never fail a save because search is down
+                print(f"[spark] search ownership update failed, will rebuild on restart: {e}")
+                settings_store.set_many(db, **{f"search.{game}.schema": ""})
+
+
 # ---------- querying ----------
 def _bt(value: str) -> str:
     return "`" + value.replace("`", "") + "`"
@@ -158,33 +206,40 @@ def _filter_by(game: str, filters: dict[str, str]) -> str:
     return " && ".join(f"{k}:=[{_bt(v)}]" for k, v in filters.items() if v and k in allowed)
 
 
-def search_catalog(db, game: str, q: str, filters: dict[str, str], page: int = 1) -> dict:
+def search_catalog(db, game: str, q: str, filters: dict[str, str], page: int = 1,
+                   section: str | None = None, libs: list[int] = ()) -> dict:
+    """section: None = whole catalog, "mine" = owned by `libs`, "other" = everything else."""
     g = GAMES[game]
     q = (q or "").strip()
     try:
         params = {"q": q or "*", "query_by": g.query_by, "per_page": PER_PAGE, "page": max(page, 1)}
         if g.query_by_weights:
             params["query_by_weights"] = g.query_by_weights
-        fb = _filter_by(game, filters)
+        owned = {"mine": f"library_ids:=[{','.join(map(str, libs)) or -1}]", "other": f"library_ids:!=[{','.join(map(str, libs)) or -1}]"}.get(section)
+        fb = " && ".join(x for x in (_filter_by(game, filters), owned) if x)
         if fb:
             params["filter_by"] = fb
-        res = client().collections[collection_name(game)].documents.search(params)
+        res = client(2).collections[collection_name(game)].documents.search(params)  # fail over fast
         hits = [h["document"] for h in res.get("hits", [])]
         found = res.get("found", 0)
         mode = "typesense"
     except Exception as e:  # noqa: BLE001 - fall back to plain SQL so the page still works
         print(f"[spark] search index unavailable, using database search: {type(e).__name__}: {e}")
-        hits, found = _db_search(db, game, q, filters, page)
+        hits, found = _db_search(db, game, q, filters, page, section, libs)
         mode = "database"
     return {"hits": hits, "found": found, "page": page, "mode": mode,
             "has_more": page * PER_PAGE < found}
 
 
-def _db_search(db, game, q, filters, page):
+def _db_search(db, game, q, filters, page, section=None, libs=()):
     stmt = select(CatalogCard).where(CatalogCard.game == game)
-    if q:
-        like = f"%{q}%"
-        stmt = stmt.where(CatalogCard.name.ilike(like) | CatalogCard.set_name.ilike(like) | (CatalogCard.number == q))
+    if section == "mine":
+        stmt = stmt.where(CatalogCard.id.in_(select(Entry.catalog_card_id).where(Entry.library_id.in_(libs))))
+    elif section == "other":
+        stmt = stmt.where(CatalogCard.id.not_in(select(Entry.catalog_card_id).where(Entry.library_id.in_(libs))))
+    for word in q.split():   # every word must match somewhere
+        like = f"%{word}%"
+        stmt = stmt.where(CatalogCard.name.ilike(like) | CatalogCard.set_name.ilike(like) | (CatalogCard.number == word))
     if filters.get("rarity"):
         stmt = stmt.where(CatalogCard.rarity == filters["rarity"])
     if filters.get("set_name"):

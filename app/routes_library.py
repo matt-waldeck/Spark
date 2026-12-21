@@ -129,7 +129,7 @@ def _safe_next(value: str | None, fallback: str) -> str:
 
 # ---------- add a catalog card to a library ----------
 @router.get("/catalog/{game}/add/{source_id:path}", response_class=HTMLResponse)
-def add_form(request: Request, game: str, source_id: str, user: Account = Depends(require_user),
+def add_form(request: Request, game: str, source_id: str, library: int | None = None, user: Account = Depends(require_user),
              db: Session = Depends(get_db)):
     if game not in GAMES:
         raise HTTPException(404)
@@ -137,7 +137,7 @@ def add_form(request: Request, game: str, source_id: str, user: Account = Depend
     libs = list(db.scalars(select(Library).where(Library.game == game).order_by(Library.name)))
     values = _defaults(db, g, card)
     ctx = _form_ctx(request, db, g, card, "add", values, libraries=libs)
-    ctx["selected_library"] = request.session.get(f"last_lib_{game}") or (libs[0].id if libs else None)
+    ctx["selected_library"] = library or request.session.get(f"last_lib_{game}") or (libs[0].id if libs else None)
     return templates.TemplateResponse(request, "_entry_form.html", ctx)
 
 

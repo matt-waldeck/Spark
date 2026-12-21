@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Catalog · Spark{% endblock %}
+{% block title %}Search · Spark{% endblock %}
 {% block content %}
-<h1>Catalog <span class="muted small">{{ game.label }} · {{ catalog_count }} cards</span></h1>
+<h1>Search {{ lib.name if lib else "" }} <span class="muted small">{{ game.label }} · {{ catalog_count }} cards</span></h1>
 
 {% if catalog_count == 0 %}
 <div class="card">
@@ -10,10 +10,18 @@
 {% else %}
 <form id="f" class="card filters" onsubmit="return false">
   <input type="hidden" name="game" value="{{ game.key }}">
-  <input name="q" placeholder="Search by name, number or set…" autocomplete="off" autofocus
+  {% if lib %}<input type="hidden" name="library" value="{{ lib.id }}">{% endif %}
+  <input name="q" value="{{ q }}" hx-sync="#f:replace" placeholder="Search by name, number or set…" autocomplete="off" autofocus
          hx-get="/catalog/results" hx-trigger="input changed delay:120ms, search" hx-target="#results" hx-include="#f">
+  {% if lib %}
+  <select name="scope" aria-label="Where to search" hx-sync="#f:replace" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
+    <option value="all">Library + catalog</option>
+    <option value="mine">This library only</option>
+    <option value="catalog">Catalog only</option>
+  </select>
+  {% endif %}
   {% for field, label in [("series", "Series"), ("supertype", "Category"), ("types", "Type"), ("rarity", "Rarity"), ("set_name", "Set")] %}
-  <select name="{{ field }}" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
+  <select name="{{ field }}" hx-sync="#f:replace" hx-get="/catalog/results" hx-trigger="change" hx-target="#results" hx-include="#f">
     <option value="">{{ label }}: any</option>
     {% for v in facets.get(field, []) %}<option>{{ v }}</option>{% endfor %}
   </select>

@@ -92,3 +92,4 @@ code { background: #10131a; padding: .05rem .35rem; border-radius: 4px; }
 .whead { cursor: move; margin-bottom: .4rem; }
 .bar { height: 6px; margin-bottom: .4rem; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.section { grid-column: 1 / -1; margin: .5rem 0 0; }

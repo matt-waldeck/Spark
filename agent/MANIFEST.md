@@ -32,6 +32,7 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 | `app/templates/_widgets.html` | — | Widget grid shared by both dashboards. |
 | `app/static/dashboard.js` | — | GridStack setup, save and reset. |
 | `app/static/vendor/` | — | GridStack 12.2.1 script, CSS and license. |
+| `tests/test_search_scope.py` | — | Ownership indexing and search scopes. |
 | `tests/test_dashboard.py` | — | Layout placement, saving and validation. |
 | `app/db.py` | 31 | SQLAlchemy engine/session (SQLite, WAL, foreign keys ON), `get_db` dependency. |
 | `app/images.py` | 74 | Lazy image cache under `CACHE_DIR/cards/`: download on first view, atomic writes, size cap, per-file locks, stats, clear. |

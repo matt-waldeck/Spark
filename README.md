@@ -151,3 +151,7 @@ After fixing `.env`, run `docker compose up -d` (it recreates the containers). T
 ## For developers and AI agents
 
 `agent/CONTEXT.md` (decisions, conventions, what's verified, roadmap) and `agent/MANIFEST.md` (every file, route and table) describe the project in detail; read them before changing anything significant.
+
+## Search
+
+Use the search box at the top of any library page. It searches that library and its game's catalog, listing the library's cards first. A dropdown narrows it to one or the other. Notes and storage locations are not searched.

@@ -27,7 +27,12 @@
 
     <span class="spacer"></span>
     {% if user %}
-      <a class="navlink" href="/catalog">Catalog</a>
+      {% if current_library and not in_search %}
+      <form method="get" action="/catalog" class="inline" role="search">
+        <input type="hidden" name="library" value="{{ current_library.id }}">
+        <input type="search" name="q" placeholder="Search {{ current_library.name }}…" aria-label="Search this library and its catalog">
+      </form>
+      {% endif %}
       <a class="navlink" href="/settings">⚙ Settings</a>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -10,7 +10,7 @@ from .catalog import PROVIDERS, ProviderError, build_provider, provider_config, 
 from .catalog.tcgdex import is_valid_url, normalize_base_url
 from .db import get_db
 from .games import GAMES
-from .models import CatalogCard
+from .models import CatalogCard, Entry, Library
 from .web import Account, render, require_user, templates
 
 router = APIRouter()
@@ -22,30 +22,64 @@ def _game(key: str):
     return GAMES[key]
 
 
-# ---------- catalog browser ----------
+def _library(db: Session, library_id: int | None) -> Library | None:
+    if library_id is None:
+        return None
+    lib = db.get(Library, library_id)
+    if not lib:
+        raise HTTPException(404, "Library not found")
+    return lib
+
+
+# ---------- search ----------
 @router.get("/catalog", response_class=HTMLResponse)
-def catalog_page(request: Request, game: str = "pokemon", user: Account = Depends(require_user),
+def catalog_page(request: Request, game: str = "pokemon", library: int | None = None, q: str = "", user: Account = Depends(require_user),
                  db: Session = Depends(get_db)):
+    lib = _library(db, library)
+    game = lib.game if lib else game
     g = _game(game)
     count = db.scalar(select(func.count(CatalogCard.id)).where(CatalogCard.game == game)) or 0
     detailed = db.scalar(select(func.count(CatalogCard.id)).where(
         CatalogCard.game == game, CatalogCard.details_loaded.is_(True))) or 0
     return render(request, "catalog.html", db, user, game=g, facets=search.facet_values(db, game),
-                  catalog_count=count, details_count=detailed, sync_state=sync.get_state(game))
+                  lib=lib, current_library=lib, q=q, in_search=True, catalog_count=count, details_count=detailed, sync_state=sync.get_state(game))
 
 
 @router.get("/catalog/results", response_class=HTMLResponse)
 def catalog_results(request: Request, game: str = "pokemon", q: str = "", page: int = 1,
                     series: str = "", supertype: str = "", types: str = "", rarity: str = "", set_name: str = "",
+                    scope: str = "all", section: str = "", library: int | None = None,
                     user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    lib = _library(db, library)
+    game = lib.game if lib else game
     _game(game)
     filters = {"series": series, "supertype": supertype, "types": types, "rarity": rarity, "set_name": set_name}
-    res = search.search_catalog(db, game, q, filters, page)
-    params = {"game": game, "q": q, "page": page + 1, **{k: v for k, v in filters.items() if v}}
-    next_url = "/catalog/results?" + urlencode(params) if res["has_more"] else None
+    libs = [lib.id] if lib else []       # only ever the current library, never the others
+    owns_any = lib and db.scalar(select(Entry.id).where(Entry.library_id == lib.id).limit(1))
+    if scope not in ("all", "mine", "catalog") or not lib or (scope == "all" and not owns_any):
+        scope = "catalog"
+    # "all" streams this library's cards first, then the rest of the game's catalog.
+    section = "" if scope == "catalog" else "mine" if scope == "mine" else (section if section == "other" else "mine")
+    res = search.search_catalog(db, game, q, filters, page, section or None, libs)
+    owned: dict[str, list[str]] = {}
+    for sid, name, qty in db.execute(
+            select(CatalogCard.source_id, Library.name, func.sum(Entry.quantity))
+            .join(Entry, Entry.catalog_card_id == CatalogCard.id).join(Library, Library.id == Entry.library_id)
+            .where(Library.id.in_(libs), CatalogCard.source_id.in_([h["id"] for h in res["hits"]]))
+            .group_by(CatalogCard.source_id, Library.id)):
+        owned[sid] = [f"×{qty} in this library"]
+    params = {"game": game, "q": q, "scope": scope, **({"library": lib.id} if lib else {}), **{k: v for k, v in filters.items() if v}}
+    next_url = None
+    if res["has_more"]:
+        next_url = "/catalog/results?" + urlencode({**params, "section": section, "page": page + 1})
+    elif scope == "all" and section == "mine":
+        next_url = "/catalog/results?" + urlencode({**params, "section": "other", "page": 1})
+    first = page == 1 and section != "other"
+    heading = {"mine": "In this library", "other": "More from the catalog"}.get(section, "Catalog")
     return templates.TemplateResponse(
-        request, "_catalog_results.html" if page == 1 else "_catalog_page.html",
-        {"res": res, "game_key": game, "next_url": next_url, "page": page})
+        request, "_catalog_results.html" if first else "_catalog_page.html",
+        {"res": res, "game_key": game, "library_id": lib.id if lib else None, "next_url": next_url, "page": page, "owned": owned,
+         "heading": heading if page == 1 else None})
 
 
 # ---------- images (public: catalog art only; only known catalog cards are fetched) ----------

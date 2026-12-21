@@ -1,2 +1,2 @@
-<p class="muted">{{ res.found }} cards{% if res.mode != 'typesense' %} · basic search (search index unavailable){% endif %}</p>
+{% if res.mode != "typesense" %}<p class="muted">Using basic search (search index unavailable)</p>{% endif %}
 <div class="cardgrid">{% include "_catalog_page.html" %}</div>
