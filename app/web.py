@@ -25,6 +25,9 @@ def _filesize(n: int) -> str:
 
 
 templates.env.filters["filesize"] = _filesize
+# Changes whenever a static file does, so browsers never pair new pages with old styles.
+templates.env.globals["asset_version"] = int(max(f.stat().st_mtime for f in (BASE / "static").glob("*.*")))
+templates.env.globals["asset_version"] = int(max(p.stat().st_mtime for p in (BASE / "static").glob("*.*")))
 
 
 @dataclass(frozen=True)

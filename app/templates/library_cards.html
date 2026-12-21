@@ -19,7 +19,7 @@
   <tbody>
   {% for e, c in rows %}
     <tr>
-      <td><img class="thumb" loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="" onerror="this.style.visibility='hidden'"></td>
+      <td><img class="thumb" loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'"></td>
       <td><strong>{{ c.name }}</strong><div class="muted small">{{ c.set_name }}{% if c.number %} · #{{ c.number }}{% endif %}{% if c.rarity %} · {{ c.rarity }}{% endif %}</div></td>
       <td class="qty">
         {% if user %}

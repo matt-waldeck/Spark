@@ -1,7 +1,7 @@
 {% if heading and res.hits %}<h3 class="section">{{ heading }} <span class="muted small">({{ res.found }})</span></h3>{% endif %}
 {% for h in res.hits %}
 <div class="tile">
-  <img loading="lazy" src="/img/{{ game_key }}/low/{{ h.id }}" alt="{{ h.name }}" onerror="this.style.visibility='hidden'">
+  <img loading="lazy" src="/img/{{ game_key }}/low/{{ h.id }}" alt="{{ h.name }}" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'">
   <div class="tname">{{ h.name }}</div>
   <div class="muted small">{{ h.set_name }}{% if h.number %} · #{{ h.number }}{% endif %}</div>
   {% if h.rarity %}<div class="muted small">{{ h.rarity }}</div>{% endif %}

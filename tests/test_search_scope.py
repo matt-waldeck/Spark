@@ -47,3 +47,14 @@ def test_ownership_stays_indexed_and_scopes_results(owner, fake_ts, monkeypatch)
         db.delete(card)
         db.delete(other)
         db.commit()
+
+
+def test_card_without_artwork_is_404_so_placeholder_shows(owner):
+    with SessionLocal() as db:
+        card = CatalogCard(game="pokemon", source_id="noart-1", name="Noart", data={})
+        db.add(card)
+        db.commit()
+        assert owner.get("/img/pokemon/low/noart-1").status_code == 404
+        assert "No" in owner.get("/static/card-placeholder.svg").text
+        db.delete(card)
+        db.commit()

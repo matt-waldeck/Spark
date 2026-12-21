@@ -3,7 +3,7 @@
   {% if mode == 'add' %}<input type="hidden" name="source_id" value="{{ card.source_id }}">{% endif %}
 
   <header class="dlghead">
-    <img src="/img/{{ game.key }}/low/{{ card.source_id }}" alt="" onerror="this.style.visibility='hidden'">
+    <img src="/img/{{ game.key }}/low/{{ card.source_id }}" alt="" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'">
     <div>
       <h2>{{ card.name }}</h2>
       <div class="muted">{{ card.set_name }}{% if card.number %} · #{{ card.number }}{% endif %}{% if card.rarity %} · {{ card.rarity }}{% endif %}</div>
