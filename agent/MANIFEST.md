@@ -28,6 +28,11 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 | `app/auth.py` | 57 | argon2 password hashing, login throttle (5 failures / 5 min per `request.client.host`, in memory), CSRF token helper, session fingerprint of the password hash. |
 | `app/backup.py` | 283 | Backup & restore engine (zip = manifest.json + spark.db [+ images/]). Validate-then-swap with a safety copy and automatic rollback. SQLite online-backup API; restores INTO the live DB (no file swap). Threading lock so only one backup/restore runs at a time. |
 | `app/config.py` | 27 | Env/paths: `SPARK_DATA_DIR`, `SPARK_CACHE_DIR`, `BACKUP_DIR`, `DB_PATH`, Typesense settings, session `SECRET_KEY` (generated once into `data/spark/secret.key`), `SPARK_COOKIE_SECURE`. |
+| `app/dashboard.py` | — | Widget data, layout placement, `POST /dashboard/layout` and `POST /library/{id}/layout` (login). Global layout in setting `dashboard.global`. |
+| `app/templates/_widgets.html` | — | Widget grid shared by both dashboards. |
+| `app/static/dashboard.js` | — | GridStack setup, save and reset. |
+| `app/static/vendor/` | — | GridStack 12.2.1 script, CSS and license. |
+| `tests/test_dashboard.py` | — | Layout placement, saving and validation. |
 | `app/db.py` | 31 | SQLAlchemy engine/session (SQLite, WAL, foreign keys ON), `get_db` dependency. |
 | `app/images.py` | 74 | Lazy image cache under `CACHE_DIR/cards/`: download on first view, atomic writes, size cap, per-file locks, stats, clear. |
 | `app/main.py` | 272 | App assembly + core routes: first-run gate (setup redirect + CSRF check on every non-GET), lifespan (index check + resume background download), setup/login/logout, global & library dashboards, Settings overlay endpoint and settings POSTs (libraries, guests, password). Includes the three routers. |

@@ -10,7 +10,7 @@ A **self-hosted trading-card collection manager**. Python backend, Docker Compos
 
 It was conceived as an alternative to [Bindarr](https://github.com/thenotoriousJeremy/bindarr), which the owner liked but found **too focused on the monetary value of a collection**. Spark's priorities, in the owner's words and order of emphasis:
 
-1. A **customizable, drag-and-drop dashboard** that gives visibility into the collection (counts, breakdown by type/rarity, etc.). *Not built yet; see Roadmap.*
+1. A **customizable, drag-and-drop dashboard** that gives visibility into the collection (counts, breakdown by type/rarity, etc.). *Built (first version).*
 2. **Lightning-fast search** (Typesense), for a catalog of tens of thousands of cards.
 3. **Ease of use and performance.** Nothing should make the user wonder "what's taking so long?"
 4. **Libraries**: any number of collections, created at will, each tied to a **game** (Pokémon first; MTG, Yu-Gi-Oh!, etc. later). The game chosen at creation drives the card schema, the extra fields, the finishes, the dashboard widgets and the catalog source. Several libraries of the same game are allowed.
@@ -35,7 +35,7 @@ The owner is a capable self-hoster who tests each build in real Docker and repor
 - **Backup & restore** (download / upload / save on server), validated, with safety copy and rollback; automatic pre-migration snapshots.
 - **Settings is an overlay** (slide-over drawer with Libraries / Catalog / Backup / Account tabs).
 
-**Not built yet:** the dashboard widgets, collection search, CSV import, photo scanning, scheduled backups, pricing/value, other games, reverse-proxy support. See §9.
+**Not built yet:** adding/removing dashboard widgets, collection search, CSV import, photo scanning, scheduled backups, pricing/value, other games, reverse-proxy support. See §9.
 
 **Never run against the real thing:** see §8. This matters. Everything was developed in a sandbox with no access to TCGdex, Typesense or Docker.
 
@@ -153,7 +153,7 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 
 ## 9. Roadmap (suggested order)
 
-1. **Dashboard** (the headline feature). `Library.dashboard_layout` (JSON) is stored and populated from `GameModule.default_widgets` (`{id, type, facet, title, x, y, w, h}`, coordinates assume a 12-column grid; types `stat | chart | recent`) but **nothing renders it yet**. Plan: GridStack.js for drag/resize (vendor it), a chart lib (ECharts/Chart.js), widget data via SQL aggregation over `entries ⨝ catalog_cards` (type/rarity live in `catalog_cards.data`/`rarity`, so they only exist for `details_loaded` cards; surface "N cards still loading details"). Save layouts back to `dashboard_layout`; guests see the saved layout read-only. The **global** dashboard should become customizable too (needs its own stored layout, e.g. in `settings`). Default widgets requested by the owner: total cards, unique cards, breakdown by type (electric/fighting/grass…), rarity, "and more of that sort of thing".
+1. **Dashboard** (first version built: `app/dashboard.py`, vendored GridStack 12.2.1, CSS bar charts, saved layouts for global and per library, guests read-only). Left: add/remove/configure widgets; browser testing.
 2. **Collection search with Typesense** (owner wants fast search for the collection too, not just the catalog): an `entries_<game>` collection with `library_id` facet; keep it in sync on add/edit/remove and rebuild on restore; search must go through Spark and respect guest visibility.
 3. **Import**: CSV import (owner said "all of these options": manual, bulk, photo scanning; scanning "later"). Moxfield/Deckbox/TCGplayer formats; map rows to catalog cards; queue detail fetches for imported cards.
 4. **Scheduled automatic backups** with retention (owner: "down the road"); the backups directory and `create_backup()` are ready for it.

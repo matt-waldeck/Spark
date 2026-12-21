@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, auth, search, settings_store
+from . import __version__, auth, dashboard, search, settings_store
 from .config import COOKIE_SECURE, SECRET_KEY
 from .db import get_db
 from .games import GAMES, get_game
@@ -62,6 +62,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 app.include_router(catalog_router)
 app.include_router(library_router)
+app.include_router(dashboard.router)
 app.include_router(backup_router)
 
 
@@ -151,8 +152,6 @@ def global_dashboard(request: Request, db: Session = Depends(get_db)):
         raise Redirect("/login")
     ids = [l.id for l in libs]
 
-    total_cards = db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0)).where(Entry.library_id.in_(ids))) or 0
-    unique_cards = db.scalar(select(func.count(func.distinct(Entry.catalog_card_id))).where(Entry.library_id.in_(ids))) or 0
     per_game = db.execute(
         select(Library.game, func.coalesce(func.sum(Entry.quantity), 0))
         .outerjoin(Entry, Entry.library_id == Library.id)
@@ -166,11 +165,13 @@ def global_dashboard(request: Request, db: Session = Depends(get_db)):
         .group_by(Library.id)
         .order_by(Library.name)
     ).all()
-    return render(
-        request, "global_dashboard.html", db, user,
-        total_cards=total_cards, unique_cards=unique_cards, library_count=len(libs),
-        per_game=per_game, per_library=per_library,
-    )
+    widgets, pending = dashboard.build(db, ids, dashboard.global_layout(db), {
+        "libraries": len(libs),
+        "per_game": [(GAMES[g].label, n) for g, n in per_game],
+        "per_library": [(lib.name, n) for lib, n in per_library],
+    })
+    return render(request, "global_dashboard.html", db, user, library_count=len(libs),
+                  widgets=widgets, pending=pending, save_url="/dashboard/layout")
 
 
 # ---------- Library dashboard ----------
@@ -180,12 +181,10 @@ def library_dashboard(library_id: int, request: Request, db: Session = Depends(g
     lib = db.get(Library, library_id)
     if not lib or (not user and not lib.guest_visible):
         raise HTTPException(404, "Library not found")  # 404, not 403: don't reveal private libraries
-    total = db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0)).where(Entry.library_id == lib.id)) or 0
-    unique = db.scalar(select(func.count(func.distinct(Entry.catalog_card_id))).where(Entry.library_id == lib.id)) or 0
-    return render(
-        request, "library_dashboard.html", db, user,
-        lib=lib, game=get_game(lib.game), total=total, unique=unique, current_library=lib, tab="dashboard",
-    )
+    game = get_game(lib.game)
+    widgets, pending = dashboard.build(db, [lib.id], dashboard.place(game.default_widgets, lib.dashboard_layout))
+    return render(request, "library_dashboard.html", db, user, lib=lib, game=game, widgets=widgets,
+                  pending=pending, total=next((w["data"] for w in widgets if w["id"] == "total_cards"), 0), save_url=f"/library/{lib.id}/layout", current_library=lib, tab="dashboard")
 
 
 # ---------- Settings (sign-in required) ----------

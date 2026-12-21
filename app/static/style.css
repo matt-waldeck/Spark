@@ -88,3 +88,7 @@ dialog.drawer[open] { animation: drawerin .18s ease-out; }
 .btn.secondary { background: transparent; color: var(--text); border: 1px solid #2f3442; }
 .btn.mini { padding: .15rem .5rem; font-size: .85rem; }
 code { background: #10131a; padding: .05rem .35rem; border-radius: 4px; }
+.grid-stack-item-content.card { margin: 0; overflow: auto; }
+.whead { cursor: move; margin-bottom: .4rem; }
+.bar { height: 6px; margin-bottom: .4rem; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }

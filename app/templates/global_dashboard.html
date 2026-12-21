@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>All libraries{% if not user %} <span class="muted small">guest view</span>{% endif %}</h1>
-
 {% if library_count == 0 %}
 <div class="card">
   <h2>Welcome to Spark</h2>
@@ -9,28 +8,6 @@
   <a class="btn" href="/settings">Go to settings</a>
 </div>
 {% else %}
-<div class="stats">
-  <div class="card stat"><div class="num">{{ total_cards }}</div><div class="muted">Total cards</div></div>
-  <div class="card stat"><div class="num">{{ unique_cards }}</div><div class="muted">Unique cards</div></div>
-  <div class="card stat"><div class="num">{{ library_count }}</div><div class="muted">Libraries</div></div>
-</div>
-
-<div class="cols">
-  <div class="card">
-    <h2>Cards per game</h2>
-    {% for game_key, count in per_game %}
-      <div class="row"><span>{{ games[game_key].label }}</span><strong>{{ count }}</strong></div>
-    {% endfor %}
-  </div>
-  <div class="card">
-    <h2>Libraries</h2>
-    {% for lib, count in per_library %}
-      <div class="row">
-        <a href="/library/{{ lib.id }}">{{ lib.name }}</a>
-        <span class="muted">{{ games[lib.game].label }} · {{ count }} cards</span>
-      </div>
-    {% endfor %}
-  </div>
-</div>
+{% include "_widgets.html" %}
 {% endif %}
 {% endblock %}
