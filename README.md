@@ -147,3 +147,7 @@ Use a key made of letters and digits only (`openssl rand -hex 32`); a `$` in `.e
 After fixing `.env`, run `docker compose up -d` (it recreates the containers). The search index rebuilds itself.
 
 **`TYPESENSE_API_KEY is not set`** — you skipped step 2 of the quick start; create the `.env` file and run `docker compose up -d --build` again.
+
+## For developers and AI agents
+
+`agent/CONTEXT.md` (decisions, conventions, what's verified, roadmap) and `agent/MANIFEST.md` (every file, route and table) describe the project in detail; read them before changing anything significant.
