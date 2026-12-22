@@ -1,5 +1,5 @@
 <div class="settingsroot" hx-target="#settings-body" hx-swap="innerHTML"
-     x-data="{ tab: (v => ['libraries', 'catalog', 'backup', 'account'].includes(v) ? v : 'libraries')(sessionStorage.getItem('spark.settings.tab')) }"
+     x-data="{ tab: (v => ['libraries', 'catalog', 'backup', 'account', 'about'].includes(v) ? v : 'libraries')(sessionStorage.getItem('spark.settings.tab')) }"
      x-effect="sessionStorage.setItem('spark.settings.tab', tab)">
 
   {% if flash %}<div class="card flash">{{ flash }}</div>{% endif %}
@@ -9,6 +9,7 @@
     <button type="button" :class="{ on: tab === 'catalog' }" @click="tab = 'catalog'">Catalog</button>
     <button type="button" :class="{ on: tab === 'backup' }" @click="tab = 'backup'">Backup</button>
     <button type="button" :class="{ on: tab === 'account' }" @click="tab = 'account'">Account</button>
+    <button type="button" :class="{ on: tab === 'about' }" @click="tab = 'about'">About</button>
   </div>
 
   <!-- ===================== Libraries ===================== -->
@@ -155,5 +156,31 @@
       <input name="confirm" type="password" placeholder="Confirm new password" required autocomplete="new-password">
       <button class="secondary">Update password</button>
     </form>
+  </section>
+
+  <!-- ===================== About ===================== -->
+  <section x-show="tab === 'about'">
+    <div class="card">
+      <h3>Spark {{ about.version }}</h3>
+      <p class="muted">A self-hosted collection manager for trading card games.</p>
+      <p><a href="https://github.com/matt-waldeck/Spark" target="_blank" rel="noopener">GitHub repository</a> ·
+         <a href="https://github.com/matt-waldeck/Spark/issues" target="_blank" rel="noopener">Report a problem</a> ·
+         <a href="https://github.com/matt-waldeck/Spark/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 license</a></p>
+    </div>
+    <div class="card">
+      <h3>This installation</h3>
+      <div class="row"><span>Version</span><strong>{{ about.version }}</strong></div>
+      <div class="row"><span>Database revision</span><strong>{{ about.schema }}</strong></div>
+      <div class="row"><span>Libraries</span><strong>{{ about.libraries }}</strong></div>
+      <div class="row"><span>Cards in your libraries</span><strong>{{ about.cards }}</strong></div>
+      <div class="row"><span>Search engine</span><strong>{{ "Connected" if search_ok else "Unavailable" }}</strong></div>
+      <div class="row"><span>Python</span><strong>{{ about.python }}</strong></div>
+      <div class="row"><span>Data folder</span><code>{{ about.data_dir }}</code></div>
+      <p class="muted small">Please include the version and database revision when reporting a problem.</p>
+    </div>
+    <div class="card">
+      <h3>Credits</h3>
+      <p class="muted small">Pokémon card data and images come from <a href="https://tcgdex.dev" target="_blank" rel="noopener">TCGdex</a>. Search is powered by <a href="https://typesense.org" target="_blank" rel="noopener">Typesense</a>. Pokémon and card artwork are trademarks and property of their respective owners; Spark is not affiliated with them.</p>
+    </div>
   </section>
 </div>

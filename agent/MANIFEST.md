@@ -2,7 +2,7 @@
 
 _What every file is and what the app exposes. Read `CONTEXT.md` first for the why. This file is generated from the repository and checked for completeness (every file must have a description); if you add, move or delete files, update it._
 
-**App version:** 0.1.0 · **Schema revision:** 0004 · **Tests:** see the Tests section · **Python:** 3.12
+**App version:** 1.0.0 · **Schema revision:** 0004 · **Tests:** see the Tests section · **Python:** 3.12
 
 ## Files
 
@@ -24,7 +24,7 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 
 | File | Lines | Purpose |
 |---|---:|---|
-| `app/__init__.py` | 1 | `__version__` (currently 0.1.0). |
+| `app/__init__.py` | 1 | `__version__` (currently 1.0.0). |
 | `app/auth.py` | 57 | argon2 password hashing, login throttle (5 failures / 5 min per `request.client.host`, in memory), CSRF token helper, session fingerprint of the password hash. |
 | `app/backup.py` | 283 | Backup & restore engine (zip = manifest.json + spark.db [+ images/]). Validate-then-swap with a safety copy and automatic rollback. SQLite online-backup API; restores INTO the live DB (no file swap). Threading lock so only one backup/restore runs at a time. |
 | `app/config.py` | 27 | Env/paths: `SPARK_DATA_DIR`, `SPARK_CACHE_DIR`, `BACKUP_DIR`, `DB_PATH`, Typesense settings, session `SECRET_KEY` (generated once into `data/spark/secret.key`), `SPARK_COOKIE_SECURE`. |

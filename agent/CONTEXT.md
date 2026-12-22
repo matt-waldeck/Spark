@@ -22,7 +22,7 @@ The owner is a capable self-hoster who tests each build in real Docker and repor
 
 ---
 
-## 2. Current state (v0.1.0)
+## 2. Current state (v1.0.0)
 
 **Built and tested (71 automated tests, all green, no network/Docker needed):**
 
@@ -189,3 +189,7 @@ Working agreements that have served well:
 - Deliver as a zip of the repo (without `data/`) when working in a sandbox.
 
 **Suggested opening prompt for a new session:** "Read `agent/CONTEXT.md` and `agent/MANIFEST.md`, run the test suite to confirm the baseline, then build roadmap item 1 (the dashboard). Ask me before changing any decision in section 4."
+
+## v1.0.0 notes
+- Settings has an About tab (version, DB revision, repo link https://github.com/matt-waldeck/Spark, license, credits).
+- `start.sh` is not referenced by the README (which creates `.env` by hand); decide whether to keep or delete it.

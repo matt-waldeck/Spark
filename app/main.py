@@ -1,16 +1,17 @@
 import asyncio
+import platform
 import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__, auth, dashboard, search, settings_store
-from .config import COOKIE_SECURE, SECRET_KEY
+from .config import COOKIE_SECURE, DATA_DIR, SECRET_KEY
 from .db import get_db
 from .games import GAMES, get_game
 from .catalog import sync
@@ -198,7 +199,13 @@ def settings(request: Request, user: Account = Depends(require_user), db: Sessio
         .group_by(Library.id)
         .order_by(Library.name)
     ).all()
-    return render(request, "_settings_body.html", db, user, library_rows=rows, min_password=MIN_PASSWORD,
+    about = {
+        "version": __version__, "python": platform.python_version(),
+        "schema": db.execute(text("SELECT version_num FROM alembic_version")).scalar(),
+        "libraries": len(rows), "cards": db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0))),
+        "data_dir": str(DATA_DIR),
+    }
+    return render(request, "_settings_body.html", db, user, library_rows=rows, min_password=MIN_PASSWORD, about=about,
                   **settings_context(db))
 
 

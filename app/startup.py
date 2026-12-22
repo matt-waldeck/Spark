@@ -1,5 +1,4 @@
 """Runs before the web server: snapshot the DB (if migrations are pending), then migrate."""
-import shutil
 import sqlite3
 from datetime import datetime, timezone
 

@@ -58,3 +58,8 @@ def test_card_without_artwork_is_404_so_placeholder_shows(owner):
         assert "No" in owner.get("/static/card-placeholder.svg").text
         db.delete(card)
         db.commit()
+
+
+def test_about_tab(owner):
+    body = owner.get("/settings", headers={"HX-Request": "true"}).text
+    assert "github.com/matt-waldeck/Spark" in body and "Database revision" in body
