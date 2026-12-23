@@ -9,34 +9,18 @@ each tied to a game (starting with Pokémon TCG), with fast Typesense-powered se
 
 1. **Get the code** and open a terminal in the `spark` folder.
 
-2. **Create a `.env` file** with a random search key. Spark and its search engine (Typesense) share this key; it is never typed in again.
-
-   ```bash
-   echo "TYPESENSE_API_KEY=$(openssl rand -hex 32)" > .env
-   ```
-
-   No `openssl`? Use this instead:
-
-   ```bash
-   echo "TYPESENSE_API_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" > .env
-   ```
-
-   Or copy `.env.example` to `.env` and paste in any random string of 32+ letters and digits.
-   **Don't put a `$`, quotes or spaces in the key**: Docker Compose treats `$` as a variable and the two services end up with different keys
-   (you'd see `WARN The "x" variable is not set`, and Settings would say the search index rejected the key).
-
-3. **Start it:**
+2. **Start it:**
 
    ```bash
    docker compose up -d --build
    ```
 
-   The first build takes a few minutes. Check on it with `docker compose ps` (both services should be "running")
-   and `docker compose logs -f spark`.
+   There is nothing to configure: the search engine (Typesense) runs inside the Spark container. The first build takes a
+   few minutes. Check on it with `docker compose ps` and `docker compose logs -f spark`.
 
-4. **Open <http://localhost:8080>.** The first visit asks you to create your account.
+3. **Open <http://localhost:8080>.** The first visit asks you to create your account.
 
-5. **Create a library** (⚙ Settings, top right → Libraries → pick a game). Settings opens as an overlay on top of whatever you're looking at. The first library of a game automatically sets up that game's
+4. **Create a library** (⚙ Settings, top right → Libraries → pick a game). Settings opens as an overlay on top of whatever you're looking at. The first library of a game automatically sets up that game's
    card catalog in the background (see below). You can start using Spark right away.
 
 To stop: `docker compose down` (your data is kept). To use another port, change `8080:8080` in `docker-compose.yml`.
@@ -45,8 +29,11 @@ To stop: `docker compose down` (your data is kept). To use another port, change 
 
 ```bash
 git pull                       # or unpack the new version over the old one
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 ```
+
+`--remove-orphans` removes the separate `spark-typesense` container that older versions used. The search index is rebuilt
+on the first start. Files left directly in `data/typesense/` by the old setup can be deleted (keep the `typesense/` subfolder).
 
 Your data lives in `./data` and is never touched by an update. If the update changes the database, Spark first saves a snapshot to
 `data/spark/backups/` and then migrates.
@@ -141,12 +128,19 @@ Catalog filters for type/rarity/HP only cover cards whose details have been down
 
 ## Troubleshooting
 
-**"Search index unavailable: RequestUnauthorized"** — Spark and Typesense disagree about `TYPESENSE_API_KEY`.
-Run `docker compose config | grep -i api` to see the value each service will receive; they must match.
-Use a key made of letters and digits only (`openssl rand -hex 32`); a `$` in `.env` is interpreted by Compose.
-After fixing `.env`, run `docker compose up -d` (it recreates the containers). The search index rebuilds itself.
+**The container keeps restarting**: run `docker compose logs spark`. Spark exits if Typesense can't start or stops
+unexpectedly, so Docker restarts both. If the index is damaged, stop Spark, delete `data/typesense/`, and start it again.
 
-**`TYPESENSE_API_KEY is not set`** — you skipped step 2 of the quick start; create the `.env` file and run `docker compose up -d --build` again.
+## Updating Typesense
+
+Once a month Dependabot opens a pull request if there is a newer server (`Dockerfile`) or Python client
+(`requirements.txt`). Treat it as a notice; nothing is published until you push a `v*.*.*` tag.
+
+1. Read the release notes. Server and client versions may need to move together; if so, put both in one branch.
+2. Check that the **Test** workflow passes.
+3. Check out the branch, copy your `data/` folder somewhere else, and try the build against the copy
+   (your usual searches, typos, filters, **Rebuild search index**).
+4. Merge, and tag with your next release.
 
 ## For developers and AI agents
 

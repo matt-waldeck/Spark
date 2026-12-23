@@ -147,7 +147,7 @@ def test_unauthorized_key_gives_actionable_message(monkeypatch):
         raise typesense.exceptions.RequestUnauthorized("Forbidden")
     monkeypatch.setattr(search, "client", deny)
     ok, msg = search.health()
-    assert not ok and "TYPESENSE_API_KEY" in msg and "openssl rand -hex 32" in msg
+    assert not ok and "API key" in msg and "Restart the container" in msg
 
 
 def test_filter_building():

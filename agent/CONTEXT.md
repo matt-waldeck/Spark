@@ -68,7 +68,7 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 |---|---|
 | **Docker Compose** deployment (not a bare Linux install) | Updates are `git pull && docker compose up -d --build` with data in a mounted `./data`; backup is "one directory"; fewer ways to break an upgrade. Owner was fine with either. |
 | **SQLite** (not Postgres) | Single user; up to ~45k catalog cards; the whole database is one file, which makes backup/restore simple and reliable. |
-| **Typesense for search**, treated as a disposable index | Owner asked for it by name for "lightning fast search". Because it's rebuildable, it never needs backing up and a restore just reindexes. Search always goes **through Spark** (never browser→Typesense), so permission rules stay enforceable; CORS is deliberately off and the port isn't published. |
+| **Typesense for search**, treated as a disposable index | Owner asked for it by name for "lightning fast search". Because it's rebuildable, it never needs backing up and a restore just reindexes. Search always goes **through Spark** (never browser→Typesense), so permission rules stay enforceable; CORS is deliberately off and the port isn't published. It is bundled in the app image and run by `app/launch.py` (one container, listens on 127.0.0.1 only, new key each start); the version is pinned in the `Dockerfile` and Dependabot PRs are the update notice. |
 | **FastAPI + Jinja + htmx** (no SPA) | One container, one language, no build pipeline; "Python for sure" (owner). |
 | **Single account** (multi-user was considered and dropped) | Owner first leaned multi-user for sharing, then chose: "axe multi-user but keep the guest access". A `users` table existed briefly and was removed (migration 0003) for simplicity. |
 | **Guest visibility is per library, default off** | Owner's explicit choice. Guests are read-only; hidden libraries return **404** (not 403) so their existence isn't revealed. Catalog browsing, Settings and all writes require login. Card images (`/img/...`) are public (catalog art, served only for cards in the catalog). |
@@ -128,7 +128,6 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 
 ## 7. Gotchas already hit (don't rediscover)
 
-- **Docker Compose interpolates `$` in `.env`** values. A key containing `$q…` produced `WARN The "q" variable is not set` and a 401 from Typesense. The key must be letters/digits only (`openssl rand -hex 32`). The Typesense `command` uses exec form; Settings shows an actionable message on a 401.
 - TCGdex image URLs, rate limits and the self-hosted server were not verifiable from the sandbox (see §8).
 - `asyncio.Semaphore`/tasks and htmx polling: closing the Settings overlay **empties its body** so progress polling stops.
 - Backup/restore: close the request's DB session before restoring (`db.close()`), and don't restore during a sync.
@@ -144,6 +143,7 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 
 **NOT verified: treat as risks and ask the owner to test:**
 1. **Browser behaviour of the htmx UI**: the add/edit dialog, the Settings drawer (open/close, tabs persisted in `sessionStorage`, refresh-on-close after changes), `hx-confirm`, multipart restore via `hx-encoding`, and the assumption that an XHR redirect (303 → `GET /settings`) **keeps the `HX-Request` header**. No browser was ever run.
+- **Single-container build**: the image, the bundled Typesense binary and its flags have not been run here; the Test workflow's `container` job is the first real check.
 2. **Real Typesense** (`typesense` python client calls, schema creation, `import_` result shape, facets). Only a fake was used.
 3. **Real Docker build/run** of everything added after the owner's last test (add-to-library, backup/restore, overlay, the adaptive limiter).
 4. **TCGdex specifics**: image URL pattern `/{low|high}.webp`; the actual public rate limits (10 req/s default is a guess, protected by adaptive backoff); the optional self-hosted `tcgdex/server` image (compose template is untested; one third-party report said its memory use can be heavy).
@@ -173,11 +173,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 
 # run locally without Docker (Typesense optional: search falls back to SQL)
-export TYPESENSE_API_KEY=anything
+export TYPESENSE_API_KEY=anything   # local dev does not use app/launch.py
 python -m app.startup && uvicorn app.main:app --reload     # http://localhost:8000
 
 # real stack (owner's way)
-echo "TYPESENSE_API_KEY=$(openssl rand -hex 32)" > .env
 docker compose up -d --build                                # http://localhost:8080
 ```
 

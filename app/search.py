@@ -161,8 +161,7 @@ def health() -> tuple[bool, str]:
         client(2).collections.retrieve()
         return True, "Connected"
     except typesense.exceptions.RequestUnauthorized:
-        return False, ("Typesense rejected the API key. TYPESENSE_API_KEY must be identical for the spark and "
-                       "typesense services (avoid $ characters; try `openssl rand -hex 32`)")
+        return False, "Typesense rejected the API key. Restart the container so both processes get the same one"
     except Exception as e:  # noqa: BLE001 - surfaced to the settings page
         return False, f"{type(e).__name__}: {e}"[:200]
 
