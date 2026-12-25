@@ -81,6 +81,8 @@ def normalize(raw: dict) -> dict:
         "legal_expanded": legal.get("expanded"),
         "description": raw.get("description"),
         "attacks": raw.get("attacks") or [],
+        "abilities": raw.get("abilities") or [],
+        "effect": raw.get("effect"),
         "weaknesses": raw.get("weaknesses") or [],
         "resistances": raw.get("resistances") or [],
         "image": raw.get("image"),

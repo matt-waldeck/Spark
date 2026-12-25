@@ -19,8 +19,8 @@
   <tbody>
   {% for e, c in rows %}
     <tr>
-      <td><img class="thumb" loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'"></td>
-      <td><strong>{{ c.name }}</strong><div class="muted small">{{ c.set_name }}{% if c.number %} · #{{ c.number }}{% endif %}{% if c.rarity %} · {{ c.rarity }}{% endif %}</div></td>
+      <td><button type="button" class="cardlink" hx-get="/cards/{{ game.key }}/{{ c.source_id }}?library={{ lib.id }}" hx-target="#dlg" hx-swap="innerHTML" aria-label="Show {{ c.name }}"><img class="thumb" loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'"></button></td>
+      <td><button type="button" class="cardlink" hx-get="/cards/{{ game.key }}/{{ c.source_id }}?library={{ lib.id }}" hx-target="#dlg" hx-swap="innerHTML"><strong>{{ c.name }}</strong></button><div class="muted small">{{ c.set_name }}{% if c.number %} · #{{ c.number }}{% endif %}{% if c.rarity %} · {{ c.rarity }}{% endif %}</div></td>
       <td class="qty">
         {% if user %}
         <form method="post" action="/entries/{{ e.id }}/qty" class="inline">

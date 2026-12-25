@@ -29,6 +29,8 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 | `app/backup.py` | 283 | Backup & restore engine (zip = manifest.json + spark.db [+ images/]). Validate-then-swap with a safety copy and automatic rollback. SQLite online-backup API; restores INTO the live DB (no file swap). Threading lock so only one backup/restore runs at a time. |
 | `app/launch.py` | 90 | Container entry point: starts the bundled Typesense, waits for it, runs `app.startup`, then uvicorn; exits if either process dies. |
 | `.github/dependabot.yml`, `.github/workflows/test.yml` | | Monthly Typesense update PRs; unit tests plus a real-container search test (`tests/smoke_typesense.py`). |
+| `app/static/dropdown.js` | | Themed replacements for `<select>` and `<input list>` popups; native fields stay in the forms. |
+| `app/templates/_card_detail.html`, `_detail_pokemon.html` | | Card popup (`GET /cards/{game}/{source_id}`); game-specific sections in `_detail_<game>.html`, fact rows from `GameModule.detail_fields`. |
 | `app/config.py` | 27 | Env/paths: `SPARK_DATA_DIR`, `SPARK_CACHE_DIR`, `BACKUP_DIR`, `DB_PATH`, Typesense settings, session `SECRET_KEY` (generated once into `data/spark/secret.key`), `SPARK_COOKIE_SECURE`. |
 | `app/dashboard.py` | — | Widget data, layout placement, `POST /dashboard/layout` and `POST /library/{id}/layout` (login). Global layout in setting `dashboard.global`. |
 | `app/templates/_widgets.html` | — | Widget grid shared by both dashboards. |

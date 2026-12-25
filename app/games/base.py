@@ -40,6 +40,7 @@ class GameModule:
     variant_labels: dict = field(default_factory=dict)
     # Default dashboard widgets for a new library of this game
     default_widgets: tuple[dict, ...] = field(default_factory=tuple)
+    detail_fields: tuple = ()   # (card data key, label) pairs shown in the card popup
 
     def finish_options(self, card_data: dict | None) -> list[str]:
         """The finishes this particular card exists in (falls back to every finish the game has)."""

@@ -58,7 +58,7 @@ def parse_entry(form, game: GameModule):
         try:
             acquired = date.fromisoformat(v["acquired_on"])
         except ValueError:
-            errors.append("Acquired date must look like 2026-12-18.")
+            errors.append("Date First Acquired must look like 2026-12-18.")
     extra: dict = {}
     for f in game.entry_fields:
         raw = (form.get(f.name) or "").strip()
@@ -170,6 +170,8 @@ async def add_entry(request: Request, user: Account = Depends(require_user), db:
     entry = _find_stack(db, lib.id, card.id, clean)
     if entry:
         entry.quantity = min(9999, entry.quantity + clean["quantity"])
+        if clean["acquired_on"] and (not entry.acquired_on or clean["acquired_on"] < entry.acquired_on):
+            entry.acquired_on = clean["acquired_on"]         # keep the earliest date for the stack
         if clean["notes"] and not entry.notes:
             entry.notes = clean["notes"]
     else:
@@ -180,6 +182,52 @@ async def add_entry(request: Request, user: Account = Depends(require_user), db:
     return templates.TemplateResponse(request, "_entry_added.html", {
         "card": card, "lib": lib, "added": clean["quantity"], "total": entry.quantity,
         "pending_details": not card.details_loaded})
+
+
+# ---------- card popup ----------
+def _facts(game: GameModule, card: CatalogCard) -> list[tuple[str, str]]:
+    out = []
+    for key, label in game.detail_fields:
+        value = card.rarity if key == "rarity" else (card.data or {}).get(key)
+        if value is None or value == "" or value == []:
+            continue
+        if isinstance(value, bool):
+            value = "Legal" if value else "Not legal"
+        elif key == "variants":
+            value = ", ".join(game.variant_labels.get(v, v) for v in value)
+        elif key in ("weaknesses", "resistances"):
+            value = ", ".join(f"{w.get('type', '')} {w.get('value', '')}".strip() for w in value)
+        elif isinstance(value, list):
+            value = ", ".join(str(v) for v in value)
+        out.append((label, str(value)))
+    return out
+
+
+@router.get("/cards/{game}/{source_id:path}", response_class=HTMLResponse)
+async def card_detail(request: Request, game: str, source_id: str, library: int | None = None,
+                      db: Session = Depends(get_db)):
+    if game not in GAMES:
+        raise HTTPException(404)
+    user = current_user(request, db)
+    card = _card(db, game, source_id)
+    stmt = select(Entry, Library.name).join(Library, Library.id == Entry.library_id) \
+        .where(Entry.catalog_card_id == card.id).order_by(Library.name, Entry.id)
+    if library:
+        stmt = stmt.where(Library.id == library)
+    if not user:
+        stmt = stmt.where(Library.guest_visible.is_(True))
+    copies = db.execute(stmt).all()
+    if not user and not copies:
+        raise HTTPException(404, "Card not found")   # guests only see cards in visible libraries
+    if user and not card.details_loaded:
+        try:
+            await asyncio.wait_for(sync.fetch_details(game, [card.source_id]), timeout=8)
+        except Exception:  # noqa: BLE001 - show what we have if the source is unreachable
+            pass
+        db.refresh(card)
+    return templates.TemplateResponse(request, "_card_detail.html", {
+        "game": GAMES[game], "card": card, "facts": _facts(GAMES[game], card), "copies": copies,
+        "user": user, "library_id": library})
 
 
 # ---------- a library's cards ----------

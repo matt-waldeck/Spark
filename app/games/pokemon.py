@@ -27,6 +27,13 @@ POKEMON = GameModule(
     ),
     variant_labels={"normal": "Normal", "reverse": "Reverse Holo", "holo": "Holo",
                     "firstEdition": "1st Edition", "wPromo": "W Promo"},
+    detail_fields=(
+        ("rarity", "Rarity"), ("supertype", "Category"), ("types", "Type"), ("subtypes", "Subtype"),
+        ("hp", "HP"), ("evolve_from", "Evolves from"), ("weaknesses", "Weakness"), ("resistances", "Resistance"),
+        ("retreat", "Retreat cost"), ("variants", "Finishes"), ("illustrator", "Illustrator"),
+        ("series", "Series"), ("set_release_date", "Released"), ("regulation_mark", "Regulation mark"),
+        ("legal_standard", "Standard"), ("legal_expanded", "Expanded"), ("dex_ids", "Pokédex number"),
+    ),
     default_widgets=(
         {"id": "total_cards", "type": "stat", "title": "Total cards", "x": 0, "y": 0, "w": 3, "h": 2},
         {"id": "unique_cards", "type": "stat", "title": "Unique cards", "x": 3, "y": 0, "w": 3, "h": 2},

@@ -35,7 +35,7 @@
     </label>
     <label>Language <input name="language" list="dl-langs" value="{{ v.language }}" maxlength="30"></label>
     <label>Location (binder, box…) <input name="location" list="dl-locs" value="{{ v.location }}" maxlength="120"></label>
-    <label>Acquired <input type="date" name="acquired_on" value="{{ v.acquired_on }}"></label>
+    <label>Date First Acquired <input type="date" name="acquired_on" value="{{ v.acquired_on }}"></label>
     {% for f in game.entry_fields %}
       {% if f.kind == 'checkbox' %}
         <label class="check"><input type="checkbox" name="{{ f.name }}" value="1" {{ 'checked' if v[f.name] }}> {{ f.label }}</label>

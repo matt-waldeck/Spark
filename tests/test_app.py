@@ -5,12 +5,14 @@ from pathlib import Path
 import httpx
 import pytest
 import typesense
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app import images, search, settings_store
 from app.catalog import sync
 from app.catalog.tcgdex import TCGdexProvider, normalize
 from app.db import SessionLocal
+from app.main import app
 from app.models import CatalogCard
 
 FIX = Path(__file__).parent / "fixtures"
@@ -416,3 +418,33 @@ def test_background_phase_backs_off_on_429(fake_ts, clean_catalog, monkeypatch):
     asyncio.run(sync._run("pokemon", "auto", state))
     assert state.error == "" and all(c.details_loaded for c in rows().values())   # retried through the 429s
     assert state.rate < 400.0                                                      # and slowed down because of them
+
+
+def test_card_popup(owner, seeded):
+    r = owner.get("/cards/pokemon/swsh3-136")
+    assert r.status_code == 200
+    assert "Furret" in r.text and "Tail Smash" in r.text and "/img/pokemon/high/swsh3-136" in r.text
+    assert owner.get("/cards/pokemon/nope").status_code == 404
+
+
+def test_card_popup_guest_privacy(owner, seeded):
+    from app.models import Entry, Library
+    with SessionLocal() as db:
+        lib = Library(name="Secret box", game="pokemon", guest_visible=False)
+        db.add(lib)
+        db.flush()
+        card = db.query(CatalogCard).filter_by(source_id="swsh3-136").one()
+        db.add(Entry(library_id=lib.id, catalog_card_id=card.id, location="Hidden shelf"))
+        db.commit()
+        lib_id = lib.id
+    guest = TestClient(app)
+    r = guest.get("/cards/pokemon/swsh3-136")
+    assert "Secret box" not in r.text and "Hidden shelf" not in r.text
+    with SessionLocal() as db:
+        db.get(Library, lib_id).guest_visible = True
+        db.commit()
+    r = guest.get(f"/cards/pokemon/swsh3-136?library={lib_id}")
+    assert r.status_code == 200 and "Secret box" in r.text and "Hidden shelf" not in r.text
+    with SessionLocal() as db:
+        db.delete(db.get(Library, lib_id))
+        db.commit()
