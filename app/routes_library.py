@@ -1,4 +1,5 @@
 import asyncio
+import re
 from datetime import date
 from urllib.parse import urlencode
 
@@ -250,6 +251,67 @@ def library_cards(library_id: int, request: Request, q: str = "", page: int = 1,
     return render(request, "library_cards.html", db, user, lib=lib, game=GAMES[lib.game], rows=rows, q=q,
                   page=page, found=found, total=total, has_next=page * PAGE < found, next_url=here,
                   current_library=lib, tab="cards")
+
+
+# ---------- sets ----------
+def _natural(number: str | None) -> list:
+    return [(0, int(p), "") if p.isdigit() else (1, 0, p.lower()) for p in re.split(r"(\d+)", number or "") if p]
+
+
+def _set_rows(db: Session, game: str, library_id: int, set_id: str | None = None) -> list[dict]:
+    """One row per set in the catalog, with how many different cards of it this library has (any finish)."""
+    def meta(key):
+        return func.max(CatalogCard.data[key].as_string())
+
+    stmt = select(CatalogCard.set_id, func.max(CatalogCard.set_name), meta("series"), meta("set_release_date"),
+                  meta("set_logo"), func.count(CatalogCard.id)) \
+        .where(CatalogCard.game == game, CatalogCard.set_id.is_not(None)).group_by(CatalogCard.set_id)
+    owned_stmt = select(CatalogCard.set_id, func.count(func.distinct(CatalogCard.id))) \
+        .join(Entry, Entry.catalog_card_id == CatalogCard.id) \
+        .where(Entry.library_id == library_id).group_by(CatalogCard.set_id)
+    if set_id:
+        stmt = stmt.where(CatalogCard.set_id == set_id)
+    owned = dict(db.execute(owned_stmt).all())
+    return [{"id": sid, "name": name or sid, "series": series or "Other", "released": released, "logo": logo,
+             "total": total, "owned": owned.get(sid, 0)}
+            for sid, name, series, released, logo, total in db.execute(stmt).all()]
+
+
+def _copies(db: Session, library_id: int) -> int:
+    return db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0)).where(Entry.library_id == library_id)) or 0
+
+
+@router.get("/library/{library_id}/sets", response_class=HTMLResponse)
+def library_sets(library_id: int, request: Request, user: Account = Depends(require_user),
+                 db: Session = Depends(get_db)):
+    _, lib = _lib_for_view(db, request, library_id)
+    sets = sorted(_set_rows(db, lib.game, lib.id), key=lambda s: (s["released"] or "", s["name"]), reverse=True)
+    series: dict[str, list[dict]] = {}
+    for s in sets:   # newest first, so a series is placed by its latest set
+        series.setdefault(s["series"], []).append(s)
+    return render(request, "library_sets.html", db, user, lib=lib, game=GAMES[lib.game], series=series,
+                  total=_copies(db, lib.id), current_library=lib, tab="sets")
+
+
+@router.get("/library/{library_id}/sets/{set_id}", response_class=HTMLResponse)
+def library_set(library_id: int, set_id: str, request: Request, show: str = "all",
+                user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    _, lib = _lib_for_view(db, request, library_id)
+    rows = _set_rows(db, lib.game, lib.id, set_id)
+    if not rows:
+        raise HTTPException(404, "Set not found")
+    qty = dict(db.execute(select(Entry.catalog_card_id, func.sum(Entry.quantity))
+                          .where(Entry.library_id == lib.id).group_by(Entry.catalog_card_id)).all())
+    cards = sorted(db.scalars(select(CatalogCard).where(CatalogCard.game == lib.game, CatalogCard.set_id == set_id)),
+                   key=lambda c: _natural(c.number))
+    if show == "owned":
+        cards = [c for c in cards if c.id in qty]
+    elif show == "missing":
+        cards = [c for c in cards if c.id not in qty]
+    else:
+        show = "all"
+    return render(request, "library_set.html", db, user, lib=lib, game=GAMES[lib.game], set=rows[0], cards=cards,
+                  qty=qty, show=show, total=_copies(db, lib.id), current_library=lib, tab="sets")
 
 
 # ---------- edit / delete ----------

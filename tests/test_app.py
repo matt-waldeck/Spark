@@ -448,3 +448,29 @@ def test_card_popup_guest_privacy(owner, seeded):
     with SessionLocal() as db:
         db.delete(db.get(Library, lib_id))
         db.commit()
+
+
+def test_sets_progress_and_checklist(owner, seeded):
+    from app.models import Entry, Library
+    with SessionLocal() as db:
+        lib = Library(name="Sets box", game="pokemon", guest_visible=True)
+        db.add(lib)
+        db.commit()
+        lib_id = lib.id
+    base = f"/library/{lib_id}/sets"
+    assert "Darkness Ablaze" in owner.get(base).text
+    assert "Furret" in owner.get(f"{base}/swsh3?show=missing").text
+    with SessionLocal() as db:
+        card = db.query(CatalogCard).filter_by(source_id="swsh3-136").one()
+        db.add(Entry(library_id=lib_id, catalog_card_id=card.id, quantity=3, finish="Normal"))
+        db.add(Entry(library_id=lib_id, catalog_card_id=card.id, quantity=1, finish="Reverse Holo"))
+        db.commit()
+    assert "1 / " in owner.get(base).text           # two finishes of one number count once
+    assert "×4" in owner.get(f"{base}/swsh3?show=owned").text
+    assert "Furret" not in owner.get(f"{base}/swsh3?show=missing").text
+    assert owner.get(f"{base}/nope").status_code == 404
+    guest = TestClient(app).get(base, follow_redirects=False)
+    assert guest.status_code != 200
+    with SessionLocal() as db:
+        db.delete(db.get(Library, lib_id))
+        db.commit()

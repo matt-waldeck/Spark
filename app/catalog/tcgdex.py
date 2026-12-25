@@ -179,6 +179,10 @@ class TCGdexProvider:
         return normalize(await self._get_json(f"cards/{card_id}"))
 
     @staticmethod
+    def logo_url(base: str | None) -> str | None:
+        return f"{base}.webp" if base else None
+
+    @staticmethod
     def image_url(data: dict, size: str) -> str | None:
         base = (data or {}).get("image")
         if not base:
