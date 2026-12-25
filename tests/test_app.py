@@ -474,3 +474,18 @@ def test_sets_progress_and_checklist(owner, seeded):
     with SessionLocal() as db:
         db.delete(db.get(Library, lib_id))
         db.commit()
+
+
+def test_set_toggles():
+    from app import sets
+
+    def slot(secret, finishes, have, qty):
+        return sets.Slot(None, secret, finishes, set(have), qty)
+
+    s = {"slots": [slot(False, ["Normal", "Reverse Holo"], ["Normal"], 2), slot(False, ["Holo"], [], 0),
+                   slot(True, ["Holo"], [], 0)]}
+    assert [sets.progress(s, False, None)[k] for k in ("owned", "total", "secret_on")] == [1, 2, False]
+    assert [sets.progress(s, True, None)[k] for k in ("owned", "total")] == [1, 3]
+    s["slots"][2] = slot(True, ["Holo"], ["Holo"], 1)
+    assert [sets.progress(s, False, None)[k] for k in ("owned", "total", "secret_on")] == [2, 3, True]
+    assert sets.progress(s, False, "0")["total"] == 2      # can still be switched off

@@ -31,7 +31,7 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 | `.github/dependabot.yml`, `.github/workflows/test.yml` | | Monthly Typesense update PRs; unit tests plus a real-container search test (`tests/smoke_typesense.py`). |
 | `app/static/dropdown.js` | | Themed replacements for `<select>` and `<input list>` popups; native fields stay in the forms. |
 | `app/templates/_card_detail.html`, `_detail_pokemon.html` | | Card popup (`GET /cards/{game}/{source_id}`); game-specific sections in `_detail_<game>.html`, fact rows from `GameModule.detail_fields`. |
-| `app/templates/library_sets.html`, `library_set.html` | | Sets tab (signed-in only): per-set progress and owned/missing checklist. One of each card number counts, any finish. Logos via `GET /setimg/{game}/{set_id}`. |
+| `app/templates/library_sets.html`, `library_set.html` | | Sets tab (signed-in only): per-set progress and owned/missing checklist. Toggles: Master Set (each finish counts) and Secret Rares (auto-on per set if one is owned); logic in `app/sets.py`. Logos via `GET /setimg/{game}/{set_id}`. |
 | `app/config.py` | 27 | Env/paths: `SPARK_DATA_DIR`, `SPARK_CACHE_DIR`, `BACKUP_DIR`, `DB_PATH`, Typesense settings, session `SECRET_KEY` (generated once into `data/spark/secret.key`), `SPARK_COOKIE_SECURE`. |
 | `app/dashboard.py` | — | Widget data, layout placement, `POST /dashboard/layout` and `POST /library/{id}/layout` (login). Global layout in setting `dashboard.global`. |
 | `app/templates/_widgets.html` | — | Widget grid shared by both dashboards. |
