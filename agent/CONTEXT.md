@@ -22,7 +22,7 @@ The owner is a capable self-hoster who tests each build in real Docker and repor
 
 ---
 
-## 2. Current state (v1.0.0)
+## 2. Current state (v1.1.0)
 
 **Built and tested (71 automated tests, all green, no network/Docker needed):**
 
@@ -68,7 +68,7 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 |---|---|
 | **Docker Compose** deployment (not a bare Linux install) | Updates are `git pull && docker compose up -d --build` with data in a mounted `./data`; backup is "one directory"; fewer ways to break an upgrade. Owner was fine with either. |
 | **SQLite** (not Postgres) | Single user; up to ~45k catalog cards; the whole database is one file, which makes backup/restore simple and reliable. |
-| **Typesense for search**, treated as a disposable index | Owner asked for it by name for "lightning fast search". Because it's rebuildable, it never needs backing up and a restore just reindexes. Search always goes **through Spark** (never browser→Typesense), so permission rules stay enforceable; CORS is deliberately off and the port isn't published. |
+| **Typesense for search**, treated as a disposable index | Owner asked for it by name for "lightning fast search". Because it's rebuildable, it never needs backing up and a restore just reindexes. Search always goes **through Spark** (never browser→Typesense), so permission rules stay enforceable; CORS is deliberately off and the port isn't published. It is bundled in the app image and run by `app/launch.py` (one container, listens on 127.0.0.1 only, new key each start); the version is pinned in the `Dockerfile` and Dependabot PRs are the update notice. |
 | **FastAPI + Jinja + htmx** (no SPA) | One container, one language, no build pipeline; "Python for sure" (owner). |
 | **Single account** (multi-user was considered and dropped) | Owner first leaned multi-user for sharing, then chose: "axe multi-user but keep the guest access". A `users` table existed briefly and was removed (migration 0003) for simplicity. |
 | **Guest visibility is per library, default off** | Owner's explicit choice. Guests are read-only; hidden libraries return **404** (not 403) so their existence isn't revealed. Catalog browsing, Settings and all writes require login. Card images (`/img/...`) are public (catalog art, served only for cards in the catalog). |
@@ -128,7 +128,6 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 
 ## 7. Gotchas already hit (don't rediscover)
 
-- **Docker Compose interpolates `$` in `.env`** values. A key containing `$q…` produced `WARN The "q" variable is not set` and a 401 from Typesense. The key must be letters/digits only (`openssl rand -hex 32`). The Typesense `command` uses exec form; Settings shows an actionable message on a 401.
 - TCGdex image URLs, rate limits and the self-hosted server were not verifiable from the sandbox (see §8).
 - `asyncio.Semaphore`/tasks and htmx polling: closing the Settings overlay **empties its body** so progress polling stops.
 - Backup/restore: close the request's DB session before restoring (`db.close()`), and don't restore during a sync.
@@ -173,11 +172,10 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 
 # run locally without Docker (Typesense optional: search falls back to SQL)
-export TYPESENSE_API_KEY=anything
+export TYPESENSE_API_KEY=anything   # local dev does not use app/launch.py
 python -m app.startup && uvicorn app.main:app --reload     # http://localhost:8000
 
 # real stack (owner's way)
-echo "TYPESENSE_API_KEY=$(openssl rand -hex 32)" > .env
 docker compose up -d --build                                # http://localhost:8080
 ```
 
@@ -193,3 +191,9 @@ Working agreements that have served well:
 ## v1.0.0 notes
 - Settings has an About tab (version, DB revision, repo link https://github.com/matt-waldeck/Spark, license, credits).
 - `start.sh` is not referenced by the README (which creates `.env` by hand); decide whether to keep or delete it.
+
+## v1.1.0 notes
+- Typesense is bundled in the app image (one container, `app/launch.py`); the owner reports it works well.
+- Card detail popup; "Date First Acquired" (a stack keeps its earliest date); themed dropdowns; settings layout.
+- "My Cards" tab; Sets tab with Master Set and Secret Rares toggles (`app/sets.py`).
+- Abilities and Trainer/Energy effect text are now stored; older catalogs need "Re-download everything".

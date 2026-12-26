@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from . import sets
 from .catalog import provider_config, sync
 from .db import get_db
 from .games import GAMES, GameModule
@@ -58,7 +59,7 @@ def parse_entry(form, game: GameModule):
         try:
             acquired = date.fromisoformat(v["acquired_on"])
         except ValueError:
-            errors.append("Acquired date must look like 2026-12-18.")
+            errors.append("Date First Acquired must look like 2026-12-18.")
     extra: dict = {}
     for f in game.entry_fields:
         raw = (form.get(f.name) or "").strip()
@@ -170,6 +171,8 @@ async def add_entry(request: Request, user: Account = Depends(require_user), db:
     entry = _find_stack(db, lib.id, card.id, clean)
     if entry:
         entry.quantity = min(9999, entry.quantity + clean["quantity"])
+        if clean["acquired_on"] and (not entry.acquired_on or clean["acquired_on"] < entry.acquired_on):
+            entry.acquired_on = clean["acquired_on"]         # keep the earliest date for the stack
         if clean["notes"] and not entry.notes:
             entry.notes = clean["notes"]
     else:
@@ -180,6 +183,52 @@ async def add_entry(request: Request, user: Account = Depends(require_user), db:
     return templates.TemplateResponse(request, "_entry_added.html", {
         "card": card, "lib": lib, "added": clean["quantity"], "total": entry.quantity,
         "pending_details": not card.details_loaded})
+
+
+# ---------- card popup ----------
+def _facts(game: GameModule, card: CatalogCard) -> list[tuple[str, str]]:
+    out = []
+    for key, label in game.detail_fields:
+        value = card.rarity if key == "rarity" else (card.data or {}).get(key)
+        if value is None or value == "" or value == []:
+            continue
+        if isinstance(value, bool):
+            value = "Legal" if value else "Not legal"
+        elif key == "variants":
+            value = ", ".join(game.variant_labels.get(v, v) for v in value)
+        elif key in ("weaknesses", "resistances"):
+            value = ", ".join(f"{w.get('type', '')} {w.get('value', '')}".strip() for w in value)
+        elif isinstance(value, list):
+            value = ", ".join(str(v) for v in value)
+        out.append((label, str(value)))
+    return out
+
+
+@router.get("/cards/{game}/{source_id:path}", response_class=HTMLResponse)
+async def card_detail(request: Request, game: str, source_id: str, library: int | None = None,
+                      db: Session = Depends(get_db)):
+    if game not in GAMES:
+        raise HTTPException(404)
+    user = current_user(request, db)
+    card = _card(db, game, source_id)
+    stmt = select(Entry, Library.name).join(Library, Library.id == Entry.library_id) \
+        .where(Entry.catalog_card_id == card.id).order_by(Library.name, Entry.id)
+    if library:
+        stmt = stmt.where(Library.id == library)
+    if not user:
+        stmt = stmt.where(Library.guest_visible.is_(True))
+    copies = db.execute(stmt).all()
+    if not user and not copies:
+        raise HTTPException(404, "Card not found")   # guests only see cards in visible libraries
+    if user and not card.details_loaded:
+        try:
+            await asyncio.wait_for(sync.fetch_details(game, [card.source_id]), timeout=8)
+        except Exception:  # noqa: BLE001 - show what we have if the source is unreachable
+            pass
+        db.refresh(card)
+    return templates.TemplateResponse(request, "_card_detail.html", {
+        "game": GAMES[game], "card": card, "facts": _facts(GAMES[game], card), "copies": copies,
+        "user": user, "library_id": library})
 
 
 # ---------- a library's cards ----------
@@ -202,6 +251,54 @@ def library_cards(library_id: int, request: Request, q: str = "", page: int = 1,
     return render(request, "library_cards.html", db, user, lib=lib, game=GAMES[lib.game], rows=rows, q=q,
                   page=page, found=found, total=total, has_next=page * PAGE < found, next_url=here,
                   current_library=lib, tab="cards")
+
+
+# ---------- sets ----------
+def _copies(db: Session, library_id: int) -> int:
+    return db.scalar(select(func.coalesce(func.sum(Entry.quantity), 0)).where(Entry.library_id == library_id)) or 0
+
+
+def _toggles(master: bool, secret: str | None) -> str:
+    return urlencode({k: v for k, v in {"master": "1" if master else None, "secret": secret}.items() if v})
+
+
+@router.get("/library/{library_id}/sets", response_class=HTMLResponse)
+def library_sets(library_id: int, request: Request, master: bool = False, secret: str | None = None,
+                 user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    _, lib = _lib_for_view(db, request, library_id)
+    secret = "1" if secret == "1" else None      # on this page "off" means automatic, set by set
+    found = [sets.progress(s, master, secret) for s in sets.load_sets(db, GAMES[lib.game], lib.id)]
+    series: dict[str, list[dict]] = {}
+    for s in sorted(found, key=lambda s: (s["released"] or "", s["name"]), reverse=True):   # newest first
+        series.setdefault(s["series"], []).append(s)
+    return render(request, "library_sets.html", db, user, lib=lib, game=GAMES[lib.game], series=series,
+                  master=master, secret=secret, query=_toggles(master, secret),
+                  master_link=_toggles(not master, secret), secret_link=_toggles(master, None if secret else "1"),
+                  total=_copies(db, lib.id), current_library=lib, tab="sets")
+
+
+@router.get("/library/{library_id}/sets/{set_id}", response_class=HTMLResponse)
+def library_set(library_id: int, set_id: str, request: Request, show: str = "all", master: bool = False,
+                secret: str | None = None, user: Account = Depends(require_user), db: Session = Depends(get_db)):
+    _, lib = _lib_for_view(db, request, library_id)
+    found = sets.load_sets(db, GAMES[lib.game], lib.id, set_id)
+    if not found:
+        raise HTTPException(404, "Set not found")
+    secret = secret if secret in ("0", "1") else None
+    current = sets.progress(found[0], master, secret)
+    slots = current["slots"]
+    if show == "owned":
+        slots = [x for x in slots if x.qty]
+    elif show == "missing":
+        slots = [x for x in slots if (len(x.have) < len(x.finishes) if master else not x.qty)]
+    else:
+        show = "all"
+    query = _toggles(master, secret)
+    return render(request, "library_set.html", db, user, lib=lib, game=GAMES[lib.game], set=current, slots=slots,
+                  show=show, master=master, query=query, back=_toggles(master, "1" if secret == "1" else None),
+                  master_link=_toggles(not master, secret),
+                  secret_link=_toggles(master, "0" if current["secret_on"] else "1"),
+                  total=_copies(db, lib.id), current_library=lib, tab="sets")
 
 
 # ---------- edit / delete ----------

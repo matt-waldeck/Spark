@@ -14,35 +14,44 @@
 
   <!-- ===================== Libraries ===================== -->
   <section x-show="tab === 'libraries'">
-    <form class="card" hx-post="/settings/libraries">
+    <form class="card stack" hx-post="/settings/libraries">
+      <h3>New library</h3>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input name="name" placeholder="New library name" required maxlength="120">
-      <select name="game" required>
-        {% for g in games.values() %}<option value="{{ g.key }}">{{ g.label }}</option>{% endfor %}
-      </select>
-      <button>Create library</button>
+      <div class="fields two">
+        <label class="field">Name <input name="name" required maxlength="120"></label>
+        <label class="field">Game
+          <select name="game" required>
+            {% for g in games.values() %}<option value="{{ g.key }}">{{ g.label }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="actions-row end"><button>Create library</button></div>
     </form>
 
     {% for lib, count in library_rows %}
-    <div class="card libraryrow">
-      <form hx-post="/settings/libraries/{{ lib.id }}/rename" class="inline">
+    <div class="card stack">
+      <form hx-post="/settings/libraries/{{ lib.id }}/rename" class="joined">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input name="name" value="{{ lib.name }}" required maxlength="120">
+        <input name="name" value="{{ lib.name }}" aria-label="Library name" required maxlength="120">
         <button class="secondary">Rename</button>
       </form>
-      <span class="muted">{{ games[lib.game].label }} · {{ count }} cards</span>
-      <form hx-post="/settings/libraries/{{ lib.id }}/guest" class="inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="secondary {% if lib.guest_visible %}on{% endif %}"
-                title="When on, signed-out visitors can view (not edit) this library">
-          Guests: {{ 'visible' if lib.guest_visible else 'hidden' }}
-        </button>
-      </form>
-      <form hx-post="/settings/libraries/{{ lib.id }}/delete" class="inline"
-            hx-confirm="Delete “{{ lib.name }}” and all its entries? This cannot be undone.">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="danger">Delete</button>
-      </form>
+      <div class="actions-row split">
+        <span class="muted">{{ games[lib.game].label }} · {{ count }} cards</span>
+        <span class="actions-row">
+          <form hx-post="/settings/libraries/{{ lib.id }}/guest">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="secondary {% if lib.guest_visible %}on{% endif %}"
+                    title="When on, signed-out visitors can view (not edit) this library">
+              Guests: {{ 'visible' if lib.guest_visible else 'hidden' }}
+            </button>
+          </form>
+          <form hx-post="/settings/libraries/{{ lib.id }}/delete"
+                hx-confirm="Delete “{{ lib.name }}” and all its entries? This cannot be undone.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="danger">Delete</button>
+          </form>
+        </span>
+      </div>
     </div>
     {% else %}
     <p class="muted">No libraries yet. Create one above to get started.</p>
@@ -56,23 +65,28 @@
     {% endif %}
     {% for c in catalogs %}
     <div class="card stack">
-      <strong>{{ c.game.label }}</strong>
+      <h3>{{ c.game.label }}</h3>
       <span class="muted">{{ c.count }} cards in catalog ({{ c.detailed }} with full details) · source: {{ c.provider }} · last sync: {{ c.last_sync or 'never' }}</span>
       <span class="muted small">Creating the first library of a game sets its catalog up automatically: a quick index first, then full details (type, rarity, HP, attacks) downloaded in the background. A card's details are also fetched immediately when you add it to a library.</span>
 
       <form hx-post="/settings/catalog/{{ c.game.key }}/config" class="stack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label class="muted small">Catalog source URL. Leave blank for the public API ({{ c.cfg.default_base_url }}), or enter your own server, e.g. http://tcgdex:3000</label>
-        <input name="base_url" value="{{ c.cfg.base_url_override }}" placeholder="{{ c.cfg.default_base_url }}">
-        <div class="inline wrap">
-          <input name="language" value="{{ c.cfg.language if c.cfg.language != 'en' else '' }}" placeholder="Language (default: en)">
-          <input name="concurrency" value="{{ c.cfg.concurrency_override }}" placeholder="Parallel requests (default: {{ c.cfg.concurrency }})">
-          <input name="background_rate" value="{{ c.cfg.background_rate_override }}" placeholder="Background speed, requests/sec (default: {{ c.cfg.default_background_rate }})">
+        <label class="field">Catalog source URL
+          <input name="base_url" value="{{ c.cfg.base_url_override }}" placeholder="{{ c.cfg.default_base_url }}">
+        </label>
+        <span class="muted small">Leave blank for the public API, or enter your own server, e.g. http://tcgdex:3000</span>
+        <div class="fields">
+          <label class="field">Language <input name="language" value="{{ c.cfg.language if c.cfg.language != 'en' else '' }}" placeholder="en"></label>
+          <label class="field">Parallel requests <input name="concurrency" value="{{ c.cfg.concurrency_override }}" placeholder="{{ c.cfg.concurrency }}"></label>
+          <label class="field">Requests per second <input name="background_rate" value="{{ c.cfg.background_rate_override }}" placeholder="{{ c.cfg.default_background_rate }}"></label>
         </div>
-        <button class="secondary">Save source</button>
+        <div class="actions-row end">
+          <button class="secondary">Save source</button>
+        </div>
       </form>
 
-      <div class="inline wrap">
+      <h3>Maintenance</h3>
+      <div class="actions-row">
         <form hx-post="/settings/catalog/{{ c.game.key }}/test"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="secondary">Test connection</button></form>
         <form hx-post="/settings/catalog/{{ c.game.key }}/sync"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="index"><button>{{ 'Update catalog' if c.count else 'Sync catalog' }}</button></form>
         <form hx-post="/settings/catalog/{{ c.game.key }}/sync" hx-confirm="Download full details for every card that is missing them? For a large catalog this is thousands of requests."><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="details"><button class="secondary">Download all card details</button></form>
@@ -87,7 +101,7 @@
     {% endfor %}
 
     <h3>Image cache</h3>
-    <div class="card libraryrow">
+    <div class="card actions-row split">
       <span class="muted">{{ cache_files }} images · {{ cache_bytes|filesize }}. Downloaded on first view; safe to clear.</span>
       <form hx-post="/settings/cache/clear" class="inline" hx-confirm="Clear the image cache?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger">Clear cache</button>
@@ -98,33 +112,33 @@
   <!-- ===================== Backup & restore ===================== -->
   <section x-show="tab === 'backup'">
     <div class="card stack">
-      <strong>Download a backup</strong>
+      <h3>Download a backup</h3>
       <span class="muted small">One .zip with your libraries, cards, catalog, settings and account. Keep it private: it contains your account's password hash. Card images can be downloaded again, so they're left out unless you tick the box.</span>
-      <form method="post" action="/settings/backup/download" class="inline wrap">
+      <form method="post" action="/settings/backup/download" class="stack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="check"><input type="checkbox" name="include_images" value="1"> Include card images ({{ cache_files }} files, {{ cache_bytes|filesize }})</label>
-        <button>Download backup</button>
+        <div class="actions-row end"><button>Download backup</button></div>
       </form>
     </div>
 
     <div class="card stack">
-      <strong>Restore from a backup</strong>
+      <h3>Restore from a backup</h3>
       <span class="muted small">Replaces everything currently in Spark with what's in the backup. Spark checks the file first and saves a safety copy of your current data before changing anything; if the restore fails it puts that copy back. Backups from older versions are upgraded automatically.</span>
       <form hx-post="/settings/restore" hx-encoding="multipart/form-data" class="stack"
             hx-confirm="Replace ALL current data with this backup? A safety copy of the current data is saved first.">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="file" name="file" accept=".zip,application/zip" required>
         <label class="check"><input type="checkbox" name="restore_images" value="1" checked> Restore card images if the backup includes them</label>
-        <button class="danger">Restore</button>
+        <div class="actions-row end"><button class="danger">Restore</button></div>
       </form>
     </div>
 
     <div class="card stack">
-      <strong>Saved on this server</strong>
-      <form hx-post="/settings/backup/save" class="inline wrap">
+      <h3>Saved on this server</h3>
+      <form hx-post="/settings/backup/save" class="stack">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="check"><input type="checkbox" name="include_images" value="1"> Include card images</label>
-        <button class="secondary">Save a backup on the server</button>
+        <div class="actions-row end"><button class="secondary">Save a backup on the server</button></div>
       </form>
       {% for b in backups %}
       <div class="row backuprow">
@@ -150,11 +164,11 @@
   <section x-show="tab === 'account'">
     <form class="card stack" hx-post="/settings/password">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <strong>Change password ({{ user.username }})</strong>
-      <input name="current" type="password" placeholder="Current password" required autocomplete="current-password">
-      <input name="new" type="password" placeholder="New password ({{ min_password }}+ characters)" required autocomplete="new-password">
-      <input name="confirm" type="password" placeholder="Confirm new password" required autocomplete="new-password">
-      <button class="secondary">Update password</button>
+      <h3>Change password ({{ user.username }})</h3>
+      <label class="field">Current password <input name="current" type="password" required autocomplete="current-password"></label>
+      <label class="field">New password ({{ min_password }}+ characters) <input name="new" type="password" required autocomplete="new-password"></label>
+      <label class="field">Confirm new password <input name="confirm" type="password" required autocomplete="new-password"></label>
+      <div class="actions-row end"><button>Update password</button></div>
     </form>
   </section>
 

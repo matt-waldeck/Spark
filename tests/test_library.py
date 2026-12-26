@@ -109,7 +109,7 @@ def test_graded_cards_are_stored_separately_with_extras(owner, lib):
 
 def test_validation_errors_keep_the_form_and_add_nothing(owner, lib):
     for bad, msg in [({"quantity": "0"}, "Quantity must be"), ({"quantity": "abc"}, "Quantity must be"),
-                     ({"condition": "Pristine"}, "Pick a condition"), ({"acquired_on": "yesterday"}, "Acquired date"),
+                     ({"condition": "Pristine"}, "Pick a condition"), ({"acquired_on": "yesterday"}, "Date First Acquired"),
                      ({"grading_company": "Bob", "graded": "1"}, "valid grading company"), ({"notes": "x" * 3000}, "too long")]:
         r = post_add(owner, lib, **bad)
         assert r.status_code == 200 and msg in r.text and "Add to library" in r.text, bad

@@ -8,7 +8,7 @@
       <div class="whead muted">{{ w.title }}</div>
       {% if w.type == "stat" %}<div class="num">{{ w.data }}</div>
       {% elif w.type == "recent" %}
-        {% for e in w.data %}<div class="row"><span>{{ e.card.name }} <span class="muted">{{ e.card.set_name or "" }}</span></span><span class="muted">×{{ e.quantity }}</span></div>
+        {% for e in w.data %}<button type="button" class="row cardlink" hx-get="/cards/{{ e.card.game }}/{{ e.card.source_id }}?library={{ e.library_id }}" hx-target="#dlg" hx-swap="innerHTML"><span>{{ e.card.name }} <span class="muted">{{ e.card.set_name or "" }}</span></span><span class="muted">×{{ e.quantity }}</span></button>
         {% else %}<p class="muted">No cards yet.</p>{% endfor %}
       {% else %}
         {% set top = w.data | map(attribute=1) | max if w.data else 0 %}

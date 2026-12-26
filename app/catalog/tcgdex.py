@@ -81,6 +81,8 @@ def normalize(raw: dict) -> dict:
         "legal_expanded": legal.get("expanded"),
         "description": raw.get("description"),
         "attacks": raw.get("attacks") or [],
+        "abilities": raw.get("abilities") or [],
+        "effect": raw.get("effect"),
         "weaknesses": raw.get("weaknesses") or [],
         "resistances": raw.get("resistances") or [],
         "image": raw.get("image"),
@@ -175,6 +177,10 @@ class TCGdexProvider:
 
     async def get_card(self, card_id: str) -> dict:
         return normalize(await self._get_json(f"cards/{card_id}"))
+
+    @staticmethod
+    def logo_url(base: str | None) -> str | None:
+        return f"{base}.webp" if base else None
 
     @staticmethod
     def image_url(data: dict, size: str) -> str | None:

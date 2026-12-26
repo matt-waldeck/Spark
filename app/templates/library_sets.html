@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ lib.name }} · Sets · Spark{% endblock %}
+{% block content %}
+<h1>{{ lib.name }} <span class="muted small">{{ game.label }}</span></h1>
+{% include "_library_tabs.html" %}
+<div class="actions-row" style="margin-bottom:1rem">
+  <a class="btn" href="/catalog?library={{ lib.id }}">All cards</a>
+  <a class="btn toggle {{ '' if master else 'secondary' }}" role="button" aria-pressed="{{ 'true' if master else 'false' }}" href="?{{ master_link }}">Master Set</a>
+  <a class="btn toggle {{ '' if secret else 'secondary' }}" role="button" aria-pressed="{{ 'true' if secret else 'false' }}" href="?{{ secret_link }}">Secret Rares</a>
+</div>
+
+{% if not series %}
+  <div class="card"><p class="muted">No sets yet. They appear once the catalog has been downloaded (Settings → Catalog).</p></div>
+{% endif %}
+{% for name, sets in series.items() %}
+  <h3>{{ name }}</h3>
+  <div class="setgrid">
+    {% for s in sets %}
+    <a class="settile" href="/library/{{ lib.id }}/sets/{{ s.id|urlencode }}{% if query %}?{{ query }}{% endif %}">
+      <span class="setlogo">{% if s.logo %}<img loading="lazy" src="/setimg/{{ game.key }}/{{ s.id|urlencode }}" alt="" onerror="this.remove()">{% endif %}</span>
+      <strong>{{ s.name }}</strong>
+      <span class="muted small">{{ s.released or '' }}</span>
+      <progress value="{{ s.owned }}" max="{{ s.total }}" aria-label="{{ s.name }} progress"></progress>
+      <span class="small">{{ s.owned }} / {{ s.total }}{% if s.total and s.owned == s.total %} · Complete{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+{% endfor %}
+{% endblock %}

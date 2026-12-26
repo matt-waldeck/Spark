@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ set.name }} · {{ lib.name }} · Spark{% endblock %}
+{% block content %}
+<h1>{{ lib.name }} <span class="muted small">{{ game.label }}</span></h1>
+{% include "_library_tabs.html" %}
+<p><a href="/library/{{ lib.id }}/sets{% if back %}?{{ back }}{% endif %}">← All sets</a></p>
+<h2>{{ set.name }} <span class="muted small">{{ set.owned }} / {{ set.total }} owned</span></h2>
+<div class="actions-row split" style="margin-bottom:1rem">
+  <div class="actions-row">
+    {% for key, label in (('all','All'), ('owned','Owned'), ('missing','Missing')) %}
+    <a class="btn {{ '' if show == key else 'secondary' }}" href="?show={{ key }}{% if query %}&{{ query }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="actions-row">
+    <a class="btn toggle {{ '' if master else 'secondary' }}" role="button" aria-pressed="{{ 'true' if master else 'false' }}" href="?show={{ show }}&{{ master_link }}">Master Set</a>
+    {% if set.has_secrets %}<a class="btn toggle {{ '' if set.secret_on else 'secondary' }}" role="button" aria-pressed="{{ 'true' if set.secret_on else 'false' }}" href="?show={{ show }}&{{ secret_link }}">Secret Rares</a>{% endif %}
+  </div>
+</div>
+
+{% if not slots %}<div class="card"><p class="muted">{{ 'Nothing missing here.' if show == 'missing' else 'You don’t have any cards from this set yet.' }}</p></div>{% endif %}
+<div class="cardgrid">
+  {% for x in slots %}{% set c = x.card %}
+  <div class="tile {{ '' if x.qty else 'missing' }}">
+    <button type="button" class="cardlink" hx-get="/cards/{{ game.key }}/{{ c.source_id }}?library={{ lib.id }}" hx-target="#dlg" hx-swap="innerHTML">
+      <img loading="lazy" src="/img/{{ game.key }}/low/{{ c.source_id }}" alt="{{ c.name }}" onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'">
+      <strong>{{ c.name }}</strong>
+    </button>
+    <div class="muted small">#{{ c.number }} · {{ '×%d' % x.qty if x.qty else 'Missing' }}</div>
+    {% if master and x.finishes[0] %}<div class="finishes small">
+      {% for f in x.finishes %}<span class="badge {{ '' if f in x.have else 'muted' }}">{{ '✓' if f in x.have else '○' }} {{ f }}</span>{% endfor %}
+    </div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<script>
+  // After adding a card from the popup, refresh the checklist once the popup closes.
+  (function () {
+    var added = false;
+    document.body.addEventListener('htmx:afterRequest', function (e) {
+      if (e.detail.successful && e.detail.requestConfig.path === '/entries') added = true;
+    });
+    document.addEventListener('close', function (e) { if (added && e.target.id === 'dlg') location.reload(); }, true);  // #dlg comes later in the page
+  })();
+</script>
+{% endblock %}

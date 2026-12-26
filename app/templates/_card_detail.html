@@ -1,0 +1,32 @@
+<div class="carddetail">
+  <img src="/img/{{ game.key }}/high/{{ card.source_id }}" alt="{{ card.name }}"
+       onerror="this.onerror=null;this.src='/static/card-placeholder.svg?v={{ asset_version }}'">
+  <div>
+    <h2>{{ card.name }}</h2>
+    <div class="muted">{{ card.set_name }}{% if card.number %} · #{{ card.number }}{% if card.data.get('set_total_official') %}/{{ card.data.set_total_official }}{% endif %}{% endif %}</div>
+    <dl class="facts">
+      {% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
+    </dl>
+    {% include "_detail_" ~ game.key ~ ".html" ignore missing %}
+    {% if not card.details_loaded %}<p class="muted small">Full details for this card haven't been downloaded yet.</p>{% endif %}
+
+    {% if copies %}
+    <h3>Your copies</h3>
+    {% for e, library_name in copies %}
+    <div class="row">
+      <span>{{ library_name }} ×{{ e.quantity }}
+        <span class="muted small">{{ e.finish or '' }}{% if e.condition %} · {{ e.condition }}{% endif %}
+          {% if user and e.location %} · {{ e.location }}{% endif %}
+          {% if user and e.acquired_on %}<br>Date First Acquired: {{ e.acquired_on }}{% endif %}
+          {% if user and e.notes %}<br>{{ e.notes }}{% endif %}</span></span>
+      {% if user %}<button type="button" class="secondary mini" hx-get="/entries/{{ e.id }}/edit" hx-target="#dlg" hx-swap="innerHTML">Edit</button>{% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="inline" style="margin-top:1rem">
+      {% if user %}<button type="button" hx-get="/catalog/{{ game.key }}/add/{{ card.source_id }}{% if library_id %}?library={{ library_id }}{% endif %}" hx-target="#dlg" hx-swap="innerHTML">Add to library</button>{% endif %}
+      <button type="button" class="secondary" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+</div>

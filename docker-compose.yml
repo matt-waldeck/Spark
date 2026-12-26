@@ -9,23 +9,11 @@ services:
       SPARK_DATA_DIR: /data
       SPARK_CACHE_DIR: /cache
       SPARK_COOKIE_SECURE: ${SPARK_COOKIE_SECURE:-0}   # set to 1 when served over HTTPS
-      TYPESENSE_HOST: typesense
-      TYPESENSE_PORT: "8108"
-      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?TYPESENSE_API_KEY is not set - see "Quick start" in the README}
     volumes:
       - ./data/spark:/data      # database, settings, backups  (BACK THIS UP)
       - ./data/cache:/cache     # card image cache             (re-downloadable)
-    depends_on:
-      - typesense
-
-  typesense:
-    image: typesense/typesense:27.1
-    container_name: spark-typesense
-    restart: unless-stopped
-    # Exec-form command: no shell splitting. CORS is intentionally NOT enabled; only Spark talks to Typesense.
-    command: ["--data-dir=/data", "--api-key=${TYPESENSE_API_KEY}"]
-    volumes:
-      - ./data/typesense:/data  # rebuildable index; never needs backing up
+      - ./data/typesense:/index # search index                 (rebuildable)
+    stop_grace_period: 30s      # lets the web server and Typesense both shut down cleanly
 
   # Optional: host your own TCGdex server instead of using the public API (untested template).
   # Then set "Catalog source URL" in Settings to http://tcgdex:3000 (any host:port works).

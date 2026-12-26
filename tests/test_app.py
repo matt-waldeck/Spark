@@ -5,12 +5,14 @@ from pathlib import Path
 import httpx
 import pytest
 import typesense
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app import images, search, settings_store
 from app.catalog import sync
 from app.catalog.tcgdex import TCGdexProvider, normalize
 from app.db import SessionLocal
+from app.main import app
 from app.models import CatalogCard
 
 FIX = Path(__file__).parent / "fixtures"
@@ -147,7 +149,7 @@ def test_unauthorized_key_gives_actionable_message(monkeypatch):
         raise typesense.exceptions.RequestUnauthorized("Forbidden")
     monkeypatch.setattr(search, "client", deny)
     ok, msg = search.health()
-    assert not ok and "TYPESENSE_API_KEY" in msg and "openssl rand -hex 32" in msg
+    assert not ok and "API key" in msg and "Restart the container" in msg
 
 
 def test_filter_building():
@@ -416,3 +418,74 @@ def test_background_phase_backs_off_on_429(fake_ts, clean_catalog, monkeypatch):
     asyncio.run(sync._run("pokemon", "auto", state))
     assert state.error == "" and all(c.details_loaded for c in rows().values())   # retried through the 429s
     assert state.rate < 400.0                                                      # and slowed down because of them
+
+
+def test_card_popup(owner, seeded):
+    r = owner.get("/cards/pokemon/swsh3-136")
+    assert r.status_code == 200
+    assert "Furret" in r.text and "Tail Smash" in r.text and "/img/pokemon/high/swsh3-136" in r.text
+    assert owner.get("/cards/pokemon/nope").status_code == 404
+
+
+def test_card_popup_guest_privacy(owner, seeded):
+    from app.models import Entry, Library
+    with SessionLocal() as db:
+        lib = Library(name="Secret box", game="pokemon", guest_visible=False)
+        db.add(lib)
+        db.flush()
+        card = db.query(CatalogCard).filter_by(source_id="swsh3-136").one()
+        db.add(Entry(library_id=lib.id, catalog_card_id=card.id, location="Hidden shelf"))
+        db.commit()
+        lib_id = lib.id
+    guest = TestClient(app)
+    r = guest.get("/cards/pokemon/swsh3-136")
+    assert "Secret box" not in r.text and "Hidden shelf" not in r.text
+    with SessionLocal() as db:
+        db.get(Library, lib_id).guest_visible = True
+        db.commit()
+    r = guest.get(f"/cards/pokemon/swsh3-136?library={lib_id}")
+    assert r.status_code == 200 and "Secret box" in r.text and "Hidden shelf" not in r.text
+    with SessionLocal() as db:
+        db.delete(db.get(Library, lib_id))
+        db.commit()
+
+
+def test_sets_progress_and_checklist(owner, seeded):
+    from app.models import Entry, Library
+    with SessionLocal() as db:
+        lib = Library(name="Sets box", game="pokemon", guest_visible=True)
+        db.add(lib)
+        db.commit()
+        lib_id = lib.id
+    base = f"/library/{lib_id}/sets"
+    assert "Darkness Ablaze" in owner.get(base).text
+    assert "Furret" in owner.get(f"{base}/swsh3?show=missing").text
+    with SessionLocal() as db:
+        card = db.query(CatalogCard).filter_by(source_id="swsh3-136").one()
+        db.add(Entry(library_id=lib_id, catalog_card_id=card.id, quantity=3, finish="Normal"))
+        db.add(Entry(library_id=lib_id, catalog_card_id=card.id, quantity=1, finish="Reverse Holo"))
+        db.commit()
+    assert "1 / " in owner.get(base).text           # two finishes of one number count once
+    assert "×4" in owner.get(f"{base}/swsh3?show=owned").text
+    assert "Furret" not in owner.get(f"{base}/swsh3?show=missing").text
+    assert owner.get(f"{base}/nope").status_code == 404
+    guest = TestClient(app).get(base, follow_redirects=False)
+    assert guest.status_code != 200
+    with SessionLocal() as db:
+        db.delete(db.get(Library, lib_id))
+        db.commit()
+
+
+def test_set_toggles():
+    from app import sets
+
+    def slot(secret, finishes, have, qty):
+        return sets.Slot(None, secret, finishes, set(have), qty)
+
+    s = {"slots": [slot(False, ["Normal", "Reverse Holo"], ["Normal"], 2), slot(False, ["Holo"], [], 0),
+                   slot(True, ["Holo"], [], 0)]}
+    assert [sets.progress(s, False, None)[k] for k in ("owned", "total", "secret_on")] == [1, 2, False]
+    assert [sets.progress(s, True, None)[k] for k in ("owned", "total")] == [1, 3]
+    s["slots"][2] = slot(True, ["Holo"], ["Holo"], 1)
+    assert [sets.progress(s, False, None)[k] for k in ("owned", "total", "secret_on")] == [2, 3, True]
+    assert sets.progress(s, False, "0")["total"] == 2      # can still be switched off

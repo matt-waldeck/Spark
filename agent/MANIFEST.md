@@ -2,7 +2,7 @@
 
 _What every file is and what the app exposes. Read `CONTEXT.md` first for the why. This file is generated from the repository and checked for completeness (every file must have a description); if you add, move or delete files, update it._
 
-**App version:** 1.0.0 · **Schema revision:** 0004 · **Tests:** see the Tests section · **Python:** 3.12
+**App version:** 1.1.0 · **Schema revision:** 0004 · **Tests:** see the Tests section · **Python:** 3.12
 
 ## Files
 
@@ -10,12 +10,12 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 
 | File | Lines | Purpose |
 |---|---:|---|
-| `.env.example` | 6 | Explains the one required setting (TYPESENSE_API_KEY) and how to generate it. User copies to `.env`. |
+| `.env.example` | 6 | Optional settings only (`SPARK_COOKIE_SECURE`). |
 | `.gitignore` | 5 | Ignores `data/`, `.env`, caches, venvs. |
 | `Dockerfile` | 9 | Python 3.12-slim image. Start command: `python -m app.startup && uvicorn app.main:app` (migrate, then serve). |
 | `README.md` | 153 | User-facing docs: quick start, updating, data layout, backup & restore, catalog sources/sync modes, access model, troubleshooting, tests. |
 | `alembic.ini` | 18 | Alembic config. `script_location = migrations`; DB URL comes from `app/config.py`, not this file. |
-| `docker-compose.yml` | 34 | Two services: `spark` (the app, :8080) and `typesense` (search; NOT published to the host; exec-form command with `--api-key=${TYPESENSE_API_KEY}`; no CORS). Commented template for an optional self-hosted `tcgdex` service. Volumes under `./data/`. |
+| `docker-compose.yml` | 34 | One service, `spark` (:8080), with Typesense inside it. Commented template for an optional self-hosted `tcgdex` service. Volumes under `./data/`. |
 | `pytest.ini` | 3 | `pythonpath = .`, `testpaths = tests`. Run pytest from the repo root. |
 | `requirements-dev.txt` | 1 | pytest. |
 | `requirements.txt` | 10 | Pinned runtime deps: fastapi, uvicorn, sqlalchemy, alembic, jinja2, python-multipart, typesense, httpx, argon2-cffi, itsdangerous. |
@@ -24,9 +24,14 @@ _What every file is and what the app exposes. Read `CONTEXT.md` first for the wh
 
 | File | Lines | Purpose |
 |---|---:|---|
-| `app/__init__.py` | 1 | `__version__` (currently 1.0.0). |
+| `app/__init__.py` | 1 | `__version__` (currently 1.1.0). |
 | `app/auth.py` | 57 | argon2 password hashing, login throttle (5 failures / 5 min per `request.client.host`, in memory), CSRF token helper, session fingerprint of the password hash. |
 | `app/backup.py` | 283 | Backup & restore engine (zip = manifest.json + spark.db [+ images/]). Validate-then-swap with a safety copy and automatic rollback. SQLite online-backup API; restores INTO the live DB (no file swap). Threading lock so only one backup/restore runs at a time. |
+| `app/launch.py` | 90 | Container entry point: starts the bundled Typesense, waits for it, runs `app.startup`, then uvicorn; exits if either process dies. |
+| `.github/dependabot.yml`, `.github/workflows/test.yml` | | Monthly Typesense update PRs; unit tests plus a real-container search test (`tests/smoke_typesense.py`). |
+| `app/static/dropdown.js` | | Themed replacements for `<select>` and `<input list>` popups; native fields stay in the forms. |
+| `app/templates/_card_detail.html`, `_detail_pokemon.html` | | Card popup (`GET /cards/{game}/{source_id}`); game-specific sections in `_detail_<game>.html`, fact rows from `GameModule.detail_fields`. |
+| `app/templates/library_sets.html`, `library_set.html` | | Sets tab (signed-in only): per-set progress and owned/missing checklist. Toggles: Master Set (each finish counts) and Secret Rares (auto-on per set if one is owned); logic in `app/sets.py`. Logos via `GET /setimg/{game}/{set_id}`. |
 | `app/config.py` | 27 | Env/paths: `SPARK_DATA_DIR`, `SPARK_CACHE_DIR`, `BACKUP_DIR`, `DB_PATH`, Typesense settings, session `SECRET_KEY` (generated once into `data/spark/secret.key`), `SPARK_COOKIE_SECURE`. |
 | `app/dashboard.py` | — | Widget data, layout placement, `POST /dashboard/layout` and `POST /library/{id}/layout` (login). Global layout in setting `dashboard.global`. |
 | `app/templates/_widgets.html` | — | Widget grid shared by both dashboards. |

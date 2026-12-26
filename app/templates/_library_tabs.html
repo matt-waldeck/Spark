@@ -1,4 +1,5 @@
 <nav class="tabs">
   <a href="/library/{{ lib.id }}" class="{{ 'on' if tab == 'dashboard' }}">Dashboard</a>
-  <a href="/library/{{ lib.id }}/cards" class="{{ 'on' if tab == 'cards' }}">Cards <span class="muted">({{ total }})</span></a>
+  <a href="/library/{{ lib.id }}/cards" class="{{ 'on' if tab == 'cards' }}">My Cards <span class="muted">({{ total }})</span></a>
+  {% if user %}<a href="/library/{{ lib.id }}/sets" class="{{ 'on' if tab == 'sets' }}">Sets</a>{% endif %}
 </nav>

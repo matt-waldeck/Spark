@@ -107,6 +107,22 @@ def catalog_results(request: Request, game: str = "pokemon", q: str = "", page: 
 
 
 # ---------- images (public: catalog art only; only known catalog cards are fetched) ----------
+@router.get("/setimg/{game}/{set_id}")
+async def set_logo(game: str, set_id: str, db: Session = Depends(get_db)):
+    if game not in GAMES:
+        raise HTTPException(404)
+    logo = db.scalar(select(func.max(CatalogCard.data["set_logo"].as_string()))
+                     .where(CatalogCard.game == game, CatalogCard.set_id == set_id))
+    url = PROVIDERS[GAMES[game].catalog_provider].logo_url(logo)
+    if not url:
+        raise HTTPException(404, "No logo available")
+    path = images.cached_path(game, set_id, "set", "logo", url)
+    if not path.exists():
+        await images.fetch(url, path)
+    return FileResponse(path, media_type=images.media_type(path),
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
 @router.get("/img/{game}/{size}/{source_id:path}")
 async def card_image(game: str, size: str, source_id: str, db: Session = Depends(get_db)):
     if game not in GAMES or size not in ("low", "high"):

@@ -1,0 +1,11 @@
+{% set d = card.data %}
+{% if d.get('description') %}<p>{{ d.description }}</p>{% endif %}
+{% if d.get('effect') %}<h3>Effect</h3><p>{{ d.effect }}</p>{% endif %}
+{% if d.get('abilities') %}<h3>Abilities</h3>
+  {% for a in d.abilities %}<div class="move"><strong>{{ a.get('name') }}</strong> <span class="muted small">{{ a.get('type') or '' }}</span><p>{{ a.get('effect') or '' }}</p></div>{% endfor %}
+{% endif %}
+{% if d.get('attacks') %}<h3>Attacks</h3>
+  {% for a in d.attacks %}<div class="move"><strong>{{ a.get('name') }}</strong>{% if a.get('damage') %} · {{ a.damage }}{% endif %}
+    {% if a.get('cost') %}<div class="muted small">{{ a.cost | join(', ') }}</div>{% endif %}
+    {% if a.get('effect') %}<p>{{ a.effect }}</p>{% endif %}</div>{% endfor %}
+{% endif %}
