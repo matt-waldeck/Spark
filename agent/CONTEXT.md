@@ -22,7 +22,7 @@ The owner is a capable self-hoster who tests each build in real Docker and repor
 
 ---
 
-## 2. Current state (v1.0.0)
+## 2. Current state (v1.1.0)
 
 **Built and tested (71 automated tests, all green, no network/Docker needed):**
 
@@ -143,7 +143,6 @@ Browser ──htmx/Alpine──> FastAPI (app/main.py + 3 routers) ──> SQLit
 
 **NOT verified: treat as risks and ask the owner to test:**
 1. **Browser behaviour of the htmx UI**: the add/edit dialog, the Settings drawer (open/close, tabs persisted in `sessionStorage`, refresh-on-close after changes), `hx-confirm`, multipart restore via `hx-encoding`, and the assumption that an XHR redirect (303 → `GET /settings`) **keeps the `HX-Request` header**. No browser was ever run.
-- **Single-container build**: the image, the bundled Typesense binary and its flags have not been run here; the Test workflow's `container` job is the first real check.
 2. **Real Typesense** (`typesense` python client calls, schema creation, `import_` result shape, facets). Only a fake was used.
 3. **Real Docker build/run** of everything added after the owner's last test (add-to-library, backup/restore, overlay, the adaptive limiter).
 4. **TCGdex specifics**: image URL pattern `/{low|high}.webp`; the actual public rate limits (10 req/s default is a guess, protected by adaptive backoff); the optional self-hosted `tcgdex/server` image (compose template is untested; one third-party report said its memory use can be heavy).
@@ -192,3 +191,9 @@ Working agreements that have served well:
 ## v1.0.0 notes
 - Settings has an About tab (version, DB revision, repo link https://github.com/matt-waldeck/Spark, license, credits).
 - `start.sh` is not referenced by the README (which creates `.env` by hand); decide whether to keep or delete it.
+
+## v1.1.0 notes
+- Typesense is bundled in the app image (one container, `app/launch.py`); the owner reports it works well.
+- Card detail popup; "Date First Acquired" (a stack keeps its earliest date); themed dropdowns; settings layout.
+- "My Cards" tab; Sets tab with Master Set and Secret Rares toggles (`app/sets.py`).
+- Abilities and Trainer/Energy effect text are now stored; older catalogs need "Re-download everything".
